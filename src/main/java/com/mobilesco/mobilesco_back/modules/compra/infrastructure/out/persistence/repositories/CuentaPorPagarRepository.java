@@ -17,6 +17,7 @@ public interface CuentaPorPagarRepository extends JpaRepository<CuentaPorPagarMo
     List<CuentaPorPagarModel> findByActivoTrueOrderByFechaCuentaDesc();
     List<CuentaPorPagarModel> findByEstadoAndActivoTrueOrderByFechaCuentaDesc(String estado);
     long countByEstadoInAndActivoTrue(List<String> estados);
+    long countByEstadoInAndActivoTrueAndFechaVencimientoBefore(List<String> estados, LocalDate fecha);
 
     @Query("""
             SELECT COALESCE(SUM(c.saldoPendiente), 0)

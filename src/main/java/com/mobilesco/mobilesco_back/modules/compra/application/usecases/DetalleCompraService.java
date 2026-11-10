@@ -18,12 +18,15 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -282,7 +285,25 @@ public class DetalleCompraService {
      */
     @Transactional
     public DetalleCompraResponseDTO recibirParcial(Long id, Double cantidadRecibida, String entregadoPor, String motivoNoRecepcion) {
+        return recibirParcial(id, cantidadRecibida, entregadoPor, motivoNoRecepcion, null, null);
+    }
+
+    @Transactional
+    public DetalleCompraResponseDTO recibirParcial(Long id, Double cantidadRecibida, String entregadoPor,
+            String motivoNoRecepcion, String recibidoPor, String recepcionId) {
         log.info("Registrando recepción parcial para detalle ID: {}, cantidad: {}", id, cantidadRecibida);
+        String receptor = recibidoPor == null || recibidoPor.isBlank()
+                ? usuarioAutenticado() : recibidoPor.trim();
+        if (receptor.length() > 150) {
+            throw new ValidationException("El nombre de quien recibió no puede superar 150 caracteres");
+        }
+        String visitaId;
+        try {
+            visitaId = recepcionId == null || recepcionId.isBlank()
+                    ? UUID.randomUUID().toString() : UUID.fromString(recepcionId).toString();
+        } catch (IllegalArgumentException e) {
+            throw new ValidationException("El identificador de recepción no es válido");
+        }
         
         DetalleCompraModel detalle = detalleCompraRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Detalle no encontrado con id: " + id));
@@ -328,7 +349,10 @@ public class DetalleCompraService {
                 detalle.getCompra().getId(),
                 construirObservacionRecepcion(detalle, entregadoPor, motivoNoRecepcion),
                 stockAnterior,
-                stockNuevo
+                stockNuevo,
+                entregadoPor != null ? entregadoPor.trim() : null,
+                receptor,
+                visitaId
         );
 
         CompraModel compra = detalle.getCompra();
@@ -363,6 +387,12 @@ public class DetalleCompraService {
         return observacion.length() > 255
                 ? observacion.substring(0, 255)
                 : observacion.toString();
+    }
+
+    private String usuarioAutenticado() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        return authentication != null && authentication.getName() != null
+                ? authentication.getName() : "desconocido";
     }
 
     private CompraModel obtenerBorrador(Long compraId) {

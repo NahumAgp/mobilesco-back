@@ -7,12 +7,7 @@
  */
 package com.mobilesco.mobilesco_back.modules.shared.infrastructure.excel;
 
-import java.awt.BasicStroke;
-import java.awt.Color;
-import java.awt.Font;
-import java.awt.Graphics2D;
-import java.awt.RenderingHints;
-import java.awt.image.BufferedImage;
+import java.io.InputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.time.LocalDateTime;
@@ -25,8 +20,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.function.Supplier;
 
-import javax.imageio.ImageIO;
 
 import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.Cell;
@@ -58,6 +53,11 @@ import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
 public final class ExcelReportBuilder {
+    private static volatile Supplier<byte[]> logoSupplier;
+
+    public static void setLogoSupplier(Supplier<byte[]> supplier) {
+        logoSupplier = supplier;
+    }
 
     private static final String BRAND_DARK = "324A46";
     private static final String BRAND_ORANGE = "D3803F";
@@ -532,39 +532,28 @@ public final class ExcelReportBuilder {
         drawing.createPicture(anchor, pictureIndex);
     }
 
+    public static void addDocumentLogo(XSSFWorkbook workbook, XSSFSheet sheet,
+            int firstCol, int firstRow, int lastCol, int lastRow) {
+        int pictureIndex = workbook.addPicture(createLogoPng(), Workbook.PICTURE_TYPE_PNG);
+        XSSFClientAnchor anchor = sheet.createDrawingPatriarch()
+                .createAnchor(0, 0, 0, 0, firstCol, firstRow, lastCol, lastRow);
+        sheet.getDrawingPatriarch().createPicture(anchor, pictureIndex);
+    }
+
     private static byte[] createLogoPng() {
-        try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            BufferedImage image = new BufferedImage(760, 220, BufferedImage.TYPE_INT_ARGB);
-            Graphics2D graphics = image.createGraphics();
-            graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-            graphics.setColor(new Color(0, 0, 0, 0));
-            graphics.fillRect(0, 0, image.getWidth(), image.getHeight());
-
-            Color dark = Color.decode("#" + BRAND_DARK);
-            Color orange = Color.decode("#" + BRAND_ORANGE);
-
-            graphics.setColor(orange);
-            graphics.fillOval(24, 22, 44, 44);
-            graphics.setStroke(new BasicStroke(12f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            graphics.drawLine(36, 96, 148, 152);
-            graphics.drawLine(42, 178, 148, 178);
-
-            graphics.setColor(dark);
-            graphics.drawLine(76, 104, 178, 54);
-            graphics.drawLine(178, 54, 178, 176);
-            graphics.drawLine(72, 176, 196, 176);
-
-            graphics.setFont(new Font("SansSerif", Font.BOLD, 76));
-            graphics.drawString("Mobilesco", 230, 108);
-            graphics.setFont(new Font("SansSerif", Font.PLAIN, 31));
-            graphics.drawString("CON FIRMEZA", 234, 158);
-
-            graphics.dispose();
-            ImageIO.write(image, "png", out);
-            return out.toByteArray();
+        try {
+            if (logoSupplier != null) {
+                byte[] configurado = logoSupplier.get();
+                if (configurado != null && configurado.length > 0) return configurado;
+            }
+        } catch (RuntimeException ignored) {
+            // El recurso oficial incluido en la aplicación sigue disponible.
+        }
+        try (InputStream recurso = ExcelReportBuilder.class.getResourceAsStream("/branding/logo-mobilesco.png")) {
+            if (recurso == null) throw new IllegalStateException("Falta el logo oficial para reportes");
+            return recurso.readAllBytes();
         } catch (IOException e) {
-            throw new RuntimeException("No se pudo crear el logo para el reporte Excel", e);
+            throw new IllegalStateException("No se pudo cargar el logo oficial para Excel", e);
         }
     }
 

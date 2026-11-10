@@ -12,6 +12,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 
 import com.mobilesco.mobilesco_back.modules.compra.infrastructure.in.api.dtos.CompraCreateDTO;
 import com.mobilesco.mobilesco_back.modules.compra.infrastructure.in.api.dtos.CompraUpdateDTO;
+import org.springframework.web.multipart.MultipartFile;
 
 class CompraControllerTest {
 
@@ -28,6 +29,7 @@ class CompraControllerTest {
                 "hasAuthority('VIEW_PURCHASES') and hasAuthority('ACTION_PURCHASES_CREATE')",
                 Long.class);
         assertPreAuthorize("cancelarCompra", ROLES_GESTION_COMPRAS, Long.class, String.class);
+        assertPreAuthorize("subirComprobante", ROLES_GESTION_COMPRAS, MultipartFile.class);
     }
 
     @Test
@@ -47,6 +49,11 @@ class CompraControllerTest {
         assertPreAuthorize("listarPorEstado", PERMISO_VER_COMPRAS, String.class);
         assertPreAuthorize("listarPorRangoFechas", PERMISO_VER_COMPRAS, LocalDate.class, LocalDate.class);
         assertPreAuthorize("buscarPorFolio", PERMISO_VER_COMPRAS, String.class);
+        assertPreAuthorize("obtenerComprobante", PERMISO_VER_COMPRAS, Long.class);
+        assertPreAuthorize("datosReporte", PERMISO_VER_COMPRAS,
+                String.class, String.class, String.class, LocalDate.class, LocalDate.class);
+        assertPreAuthorize("exportarExcel", PERMISO_VER_COMPRAS,
+                String.class, String.class, String.class, LocalDate.class, LocalDate.class);
     }
 
     @Test

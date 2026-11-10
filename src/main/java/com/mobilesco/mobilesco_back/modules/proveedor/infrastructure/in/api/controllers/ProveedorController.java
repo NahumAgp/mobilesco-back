@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import com.mobilesco.mobilesco_back.config.ApiPaths;
 import com.mobilesco.mobilesco_back.modules.proveedor.infrastructure.in.api.dtos.ProveedorCreateDTO;
@@ -27,6 +28,7 @@ import com.mobilesco.mobilesco_back.modules.proveedor.infrastructure.in.api.dtos
 import com.mobilesco.mobilesco_back.modules.proveedor.infrastructure.in.api.dtos.ProveedorResponseDTO;
 import com.mobilesco.mobilesco_back.modules.proveedor.infrastructure.in.api.dtos.ProveedorUpdateDTO;
 import com.mobilesco.mobilesco_back.modules.proveedor.application.usecases.ProveedorService;
+import com.mobilesco.mobilesco_back.modules.proveedor.application.usecases.ImportacionProveedoresService;
 import com.mobilesco.mobilesco_back.modules.shared.infrastructure.sort.TypeSafeSorts;
 import com.mobilesco.mobilesco_back.modules.proveedor.domain.models.ProveedorModel;
 
@@ -42,9 +44,32 @@ public class ProveedorController {  // ✅ Nombre correcto con 'e'
     private static final int PAGE_SIZE = 10;
 
     private final ProveedorService proveedorService;  // ✅ Nombre correcto con 'e'
+    private final ImportacionProveedoresService importacionProveedoresService;
 
-    public ProveedorController(ProveedorService proveedorService) {
+    public ProveedorController(ProveedorService proveedorService, ImportacionProveedoresService importacionProveedoresService) {
         this.proveedorService = proveedorService;
+        this.importacionProveedoresService = importacionProveedoresService;
+    }
+
+    @GetMapping("/importacion/plantilla")
+    @PreAuthorize("hasAuthority('VIEW_SUPPLIERS') and hasAuthority('ACTION_SUPPLIERS_CREATE')")
+    public ResponseEntity<byte[]> descargarPlantilla() {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"plantilla-proveedores.xlsx\"")
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(importacionProveedoresService.plantilla());
+    }
+
+    @PostMapping(value = "/importacion/vista-previa", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAuthority('VIEW_SUPPLIERS') and hasAuthority('ACTION_SUPPLIERS_CREATE')")
+    public ImportacionProveedoresService.Resultado vistaPreviaImportacion(@RequestParam("archivo") MultipartFile archivo) {
+        return importacionProveedoresService.procesar(archivo, false);
+    }
+
+    @PostMapping(value = "/importacion", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAuthority('VIEW_SUPPLIERS') and hasAuthority('ACTION_SUPPLIERS_CREATE')")
+    public ImportacionProveedoresService.Resultado importar(@RequestParam("archivo") MultipartFile archivo) {
+        return importacionProveedoresService.procesar(archivo, true);
     }
 
     // =====================================================

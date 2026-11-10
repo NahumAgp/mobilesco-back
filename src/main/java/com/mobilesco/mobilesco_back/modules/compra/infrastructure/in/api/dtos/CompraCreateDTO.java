@@ -35,6 +35,8 @@ public class CompraCreateDTO {
     
     @Size(max = 500)
     private String observaciones;
+
+    private String comprobanteId;
     
     @NotNull(message = "Debe incluir al menos un detalle")
     private List<DetalleCompraCreateDTO> detalles;

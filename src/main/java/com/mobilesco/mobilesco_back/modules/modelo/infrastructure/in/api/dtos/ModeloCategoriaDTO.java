@@ -1,6 +1,7 @@
 package com.mobilesco.mobilesco_back.modules.modelo.infrastructure.in.api.dtos;
 
 import java.util.List;
+import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -28,6 +29,7 @@ public class ModeloCategoriaDTO {
 
     private Boolean activo;
     private Boolean costoInicialPendiente;
+    private Map<String, Map<String, Boolean>> costoInicialGrupos;
 
     @Valid
     private List<ModeloInsumoDTO> insumos;
@@ -90,6 +92,9 @@ public class ModeloCategoriaDTO {
     public void setCostoInicialPendiente(Boolean costoInicialPendiente) {
         this.costoInicialPendiente = costoInicialPendiente;
     }
+
+    public Map<String, Map<String, Boolean>> getCostoInicialGrupos() { return costoInicialGrupos; }
+    public void setCostoInicialGrupos(Map<String, Map<String, Boolean>> costoInicialGrupos) { this.costoInicialGrupos = costoInicialGrupos; }
 
     public List<ModeloInsumoDTO> getInsumos() {
         return insumos;

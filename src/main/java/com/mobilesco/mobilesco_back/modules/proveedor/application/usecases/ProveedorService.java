@@ -102,6 +102,12 @@ public class ProveedorService {
 
     public ProveedorResponseDTO crear(ProveedorCreateDTO dto) {
 
+        if (dto.getRfc() != null && !dto.getRfc().isBlank()) {
+            proveedorRepository.findByRfcIgnoreCase(dto.getRfc().trim()).ifPresent(p -> {
+                throw new BadRequestException("Ya existe un proveedor con ese RFC");
+            });
+        }
+
         proveedorRepository
             .findByRazonSocialIgnoreCase(dto.getRazonSocial())
             .ifPresent(p -> {

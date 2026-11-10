@@ -18,6 +18,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import com.mobilesco.mobilesco_back.modules.cotizacion.domain.models.EstadoCotizacion;
 import com.mobilesco.mobilesco_back.modules.compra.infrastructure.out.persistence.repositories.CompraRepository;
@@ -28,6 +31,7 @@ import com.mobilesco.mobilesco_back.modules.producto.infrastructure.out.persiste
 import com.mobilesco.mobilesco_back.modules.requisicionalmacen.infrastructure.out.persistence.repositories.RequisicionAlmacenRepository;
 import com.mobilesco.mobilesco_back.modules.tablero.domain.PeriodoTablero;
 import com.mobilesco.mobilesco_back.modules.salidainsumo.infrastructure.out.persistence.repositories.DetalleSalidaInsumoRepository;
+import com.mobilesco.mobilesco_back.modules.salidainsumo.infrastructure.out.persistence.repositories.SalidaInsumoRepository;
 
 @ExtendWith(MockitoExtension.class)
 class TableroServiceTest {
@@ -38,6 +42,7 @@ class TableroServiceTest {
     @Mock RequisicionAlmacenRepository requisicionAlmacenRepository;
     @Mock ProductoRepository productoRepository;
     @Mock DetalleSalidaInsumoRepository detalleSalidaInsumoRepository;
+    @Mock SalidaInsumoRepository salidaInsumoRepository;
     private TableroService service;
 
     @BeforeEach
@@ -49,7 +54,8 @@ class TableroServiceTest {
                 cuentaPorPagarRepository,
                 requisicionAlmacenRepository,
                 productoRepository,
-                detalleSalidaInsumoRepository);
+                detalleSalidaInsumoRepository,
+                salidaInsumoRepository);
     }
 
     @Test
@@ -67,7 +73,13 @@ class TableroServiceTest {
         when(insumoRepository.countWithStockBajo()).thenReturn(3L);
         when(requisicionAlmacenRepository.countByEstadoIn(any())).thenReturn(4L);
         when(compraRepository.countByEstadoInAndActivoTrue(any())).thenReturn(2L);
+        var compras = mock(CompraRepository.ResumenTableroProjection.class);
+        when(compras.getCantidad()).thenReturn(7L);
+        when(compras.getMonto()).thenReturn(45000.75);
+        when(compraRepository.resumirParaTablero(any(), any())).thenReturn(compras);
+        when(salidaInsumoRepository.countByActivoTrueAndFechaSalidaGreaterThanEqualAndFechaSalidaLessThan(any(), any())).thenReturn(9L);
         when(cuentaPorPagarRepository.countByEstadoInAndActivoTrue(any())).thenReturn(6L);
+        when(cuentaPorPagarRepository.countByEstadoInAndActivoTrueAndFechaVencimientoBefore(any(), any())).thenReturn(2L);
         when(cuentaPorPagarRepository.sumarSaldoPendientePorEstados(any())).thenReturn(12345.67);
         when(productoRepository.countByActivoTrue()).thenReturn(28L);
         when(insumoRepository.calcularValorTotalInventario()).thenReturn(100000.0);
@@ -94,6 +106,10 @@ class TableroServiceTest {
         assertEquals(3, resultado.getIndicadoresOperativos().getInsumosStockBajo());
         assertEquals(4, resultado.getIndicadoresOperativos().getRequisicionesPendientes());
         assertEquals(2, resultado.getIndicadoresOperativos().getComprasPendientesRecepcion());
+        assertEquals(7, resultado.getIndicadoresOperativos().getComprasPeriodo());
+        assertEquals(new BigDecimal("45000.75"), resultado.getIndicadoresOperativos().getMontoCompradoPeriodo());
+        assertEquals(9, resultado.getIndicadoresOperativos().getSalidasPeriodo());
+        assertEquals(2, resultado.getIndicadoresOperativos().getCuentasPorPagarVencidas());
         assertEquals(6, resultado.getIndicadoresOperativos().getCuentasPorPagarPendientes());
         assertEquals(new BigDecimal("12345.67"), resultado.getIndicadoresOperativos().getSaldoPorPagar());
         assertEquals(28, resultado.getIndicadoresOperativos().getProductosActivos());
@@ -123,5 +139,26 @@ class TableroServiceTest {
         assertNull(resultado.getIndicadores().getVariacionMontoPorcentaje());
         assertEquals(List.of(), resultado.getCotizacionesRecientes());
         assertEquals(List.of(), resultado.getAlertas());
+    }
+
+    @Test
+    void omiteIndicadoresDeModulosSinPermiso() {
+        when(cotizacionRepository.countByEstadoIn(any())).thenReturn(5L);
+        when(insumoRepository.countWithStockBajo()).thenReturn(3L);
+        when(productoRepository.countByActivoTrue()).thenReturn(4L);
+        when(compraRepository.countByEstadoInAndActivoTrue(any())).thenReturn(2L);
+        when(cotizacionRepository.encontrarRecientes(any(Pageable.class))).thenReturn(List.of());
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                "usuario", null, List.of(new SimpleGrantedAuthority("VIEW_DASHBOARD"))));
+        try {
+            var resultado = service.obtenerResumen(PeriodoTablero.MES);
+            assertEquals(0, resultado.getIndicadores().getCotizacionesActivas());
+            assertEquals(0, resultado.getIndicadoresOperativos().getInsumosStockBajo());
+            assertEquals(0, resultado.getIndicadoresOperativos().getProductosActivos());
+            assertEquals(0, resultado.getIndicadoresOperativos().getComprasPendientesRecepcion());
+            assertEquals(List.of(), resultado.getAlertas());
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 }

@@ -13,6 +13,8 @@ import org.springframework.data.repository.query.Param;
 import com.mobilesco.mobilesco_back.modules.salidainsumo.domain.models.SalidaInsumoModel;
 
 public interface SalidaInsumoRepository extends JpaRepository<SalidaInsumoModel, Long> {
+    long countByActivoTrueAndFechaSalidaGreaterThanEqualAndFechaSalidaLessThan(
+            LocalDateTime desde, LocalDateTime hasta);
     List<SalidaInsumoModel> findAllByOrderByFechaSalidaDesc();
     List<SalidaInsumoModel> findByActivoTrueOrderByFechaSalidaDesc();
 

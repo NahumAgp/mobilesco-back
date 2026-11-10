@@ -8,6 +8,8 @@
 package com.mobilesco.mobilesco_back.modules.modelo.application.usecases;
 
 import java.io.IOException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.LinkedHashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -77,6 +79,7 @@ public class ModeloService {
 
     private static final int PAGE_SIZE = 10;
     private static final String OBSERVACION_HEREDADO_CATEGORIA = "Heredado de la categoria del modelo";
+    private static final ObjectMapper COSTO_JSON = new ObjectMapper();
 
     private record PlantillaInsumoKey(Long materialId, Long insumoId) {
     }
@@ -935,6 +938,7 @@ public class ModeloService {
         dto.setDescripcion(nivel.getDescripcion());
         dto.setActivo(nivel.getActivo());
         dto.setCostoInicialPendiente(nivel.getCostoInicialPendiente());
+        dto.setCostoInicialGrupos(leerMarcasCostoInicial(nivel.getCostoInicialGrupos()));
         dto.setInsumos(nivelInsumoRepository.findByNivelIdOrderByMaterialNombreAscInsumoNombreAsc(nivel.getId()).stream()
                 .map(this::mapNivelInsumo)
                 .toList());
@@ -1170,6 +1174,7 @@ public class ModeloService {
             if (categoria.getCostoInicialPendiente() != null) {
                 nivel.setCostoInicialPendiente(categoria.getCostoInicialPendiente());
             }
+            nivel.setCostoInicialGrupos(escribirMarcasCostoInicial(categoria.getCostoInicialGrupos()));
 
             NivelModel guardado = nivelRepository.save(nivel);
             Map<PlantillaInsumoKey, ModeloInsumoDTO> plantilla = normalizarPlantillaInsumos(modelo, guardado, categoria.getInsumos());
@@ -1178,6 +1183,7 @@ public class ModeloService {
             if (plantilla.values().stream().noneMatch(item -> item.getCostoUnitarioInicial() != null)) {
                 sincronizarInsumosHeredadosEnVariantes(modelo, guardado, null, plantilla);
             }
+            sincronizarMarcasCostoInicialVariantes(modelo, guardado, plantilla, categoria.getOperaciones());
             idsConservados.add(guardado.getId());
         }
 
@@ -1192,6 +1198,51 @@ public class ModeloService {
             nivelInsumoRepository.deleteByNivelId(existente.getId());
             nivelOperacionRepository.deleteByNivelId(existente.getId());
             nivelRepository.delete(existente);
+        }
+    }
+
+    private Map<String, Map<String, Boolean>> leerMarcasCostoInicial(String valor) {
+        if (valor == null || valor.isBlank()) return Map.of();
+        try { return COSTO_JSON.readValue(valor, new TypeReference<>() {}); }
+        catch (IOException e) { throw new IllegalStateException("Marcas de costo inicial inválidas", e); }
+    }
+
+    private String escribirMarcasCostoInicial(Map<String, Map<String, Boolean>> marcas) {
+        if (marcas == null || marcas.isEmpty()) return null;
+        try { return COSTO_JSON.writeValueAsString(marcas); }
+        catch (IOException e) { throw new BadRequestException("Marcas de costo inicial inválidas"); }
+    }
+
+    private void sincronizarMarcasCostoInicialVariantes(ModeloModel modelo, NivelModel nivel,
+            Map<PlantillaInsumoKey, ModeloInsumoDTO> insumos,
+            List<ModeloOperacionDTO> operaciones) {
+        for (ProductoModel producto : productoRepository.findByModeloIdAndNivelId(modelo.getId(), nivel.getId())) {
+            Long materialId = getProductoMaterialId(producto);
+            Map<Long, ModeloInsumoDTO> insumosProducto = construirPlantillaParaProducto(insumos, producto);
+            List<ProductoInsumoModel> insumosCambiados = new java.util.ArrayList<>();
+            for (ProductoInsumoModel actual : productoInsumoRepository.findByProductoId(producto.getId())) {
+                Long id = actual.getInsumo() == null ? null : actual.getInsumo().getId();
+                ModeloInsumoDTO plantilla = insumosProducto.get(id);
+                if (plantilla != null && !Objects.equals(actual.getCostoInicial(), plantilla.getCostoInicial())) {
+                    actual.setCostoInicial(Boolean.TRUE.equals(plantilla.getCostoInicial()));
+                    insumosCambiados.add(actual);
+                }
+            }
+            if (!insumosCambiados.isEmpty()) productoInsumoRepository.saveAll(insumosCambiados);
+
+            Map<Long, ModeloOperacionDTO> operacionesProducto = (operaciones == null ? List.<ModeloOperacionDTO>of() : operaciones)
+                    .stream().filter(item -> item != null && item.getId() != null && Objects.equals(item.getMaterialId(), materialId))
+                    .collect(Collectors.toMap(ModeloOperacionDTO::getId, item -> item, (primero, segundo) -> primero));
+            List<ProductoOperacionModel> operacionesCambiadas = new java.util.ArrayList<>();
+            for (ProductoOperacionModel actual : productoOperacionRepository.findByProductoIdOrderByOrdenAsc(producto.getId())) {
+                Long id = actual.getOperacion() == null ? null : actual.getOperacion().getId();
+                ModeloOperacionDTO plantilla = operacionesProducto.get(id);
+                if (plantilla != null && !Objects.equals(actual.getCostoInicial(), plantilla.getCostoInicial())) {
+                    actual.setCostoInicial(Boolean.TRUE.equals(plantilla.getCostoInicial()));
+                    operacionesCambiadas.add(actual);
+                }
+            }
+            if (!operacionesCambiadas.isEmpty()) productoOperacionRepository.saveAll(operacionesCambiadas);
         }
     }
 

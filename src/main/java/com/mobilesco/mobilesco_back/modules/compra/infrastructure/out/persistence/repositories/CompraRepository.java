@@ -16,6 +16,19 @@ import jakarta.persistence.LockModeType;
 
 public interface CompraRepository extends JpaRepository<CompraModel, Long> {
 
+    interface ResumenTableroProjection {
+        Long getCantidad();
+        Double getMonto();
+    }
+
+    @Query("""
+            SELECT COUNT(c) AS cantidad, COALESCE(SUM(c.total), 0) AS monto
+            FROM CompraModel c
+            WHERE c.activo = true AND c.estado NOT IN ('BORRADOR', 'CANCELADA')
+              AND c.fechaCompra >= :desde AND c.fechaCompra < :hasta
+            """)
+    ResumenTableroProjection resumirParaTablero(@Param("desde") LocalDate desde, @Param("hasta") LocalDate hasta);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT c FROM CompraModel c WHERE c.id = :id")
     java.util.Optional<CompraModel> findByIdForUpdate(@Param("id") Long id);

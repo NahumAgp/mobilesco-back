@@ -35,6 +35,7 @@ public interface ProveedorRepository extends JpaRepository<ProveedorModel, Long>
     Page<ProveedorModel> findByActivoAndNombreContainingIgnoreCase(Boolean activo, String nombre, Pageable pageable);
 
     Optional<ProveedorModel> findByRazonSocialIgnoreCase(String razonSocial);
+    Optional<ProveedorModel> findByRfcIgnoreCase(String rfc);
 
     List<ProveedorModel> findByTipoInsumo_CodigoIgnoreCase(String tipoInsumo);
 

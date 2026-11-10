@@ -3,6 +3,8 @@ package com.mobilesco.mobilesco_back.modules.kardex.application.usecases;
 import com.mobilesco.mobilesco_back.modules.shared.application.costos.CostoDecimal;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -13,10 +15,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.mobilesco.mobilesco_back.dto.common.PageResponseDTO;
 import com.mobilesco.mobilesco_back.modules.kardex.infrastructure.in.api.dtos.MovimientoInsumoResponseDTO;
+import com.mobilesco.mobilesco_back.modules.kardex.infrastructure.in.api.dtos.PrecioHistoricoInsumoDTO;
 import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.ResourceNotFoundException;
 import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.ValidationException;
 import com.mobilesco.mobilesco_back.modules.compra.domain.models.CompraModel;
 import com.mobilesco.mobilesco_back.modules.compra.infrastructure.out.persistence.repositories.CompraRepository;
+import com.mobilesco.mobilesco_back.modules.compra.infrastructure.out.persistence.repositories.DetalleCompraRepository;
 import com.mobilesco.mobilesco_back.modules.insumo.domain.models.InsumoModel;
 import com.mobilesco.mobilesco_back.modules.kardex.domain.models.MovimientoInsumoModel;
 import com.mobilesco.mobilesco_back.modules.insumo.infrastructure.out.persistence.repositories.InsumoRepository;
@@ -34,6 +38,34 @@ public class KardexService {
     private final KardexRepository kardexRepository;
     private final InsumoRepository insumoRepository;
     private final CompraRepository compraRepository;
+    private final DetalleCompraRepository detalleCompraRepository;
+
+    @Transactional(readOnly = true)
+    public List<PrecioHistoricoInsumoDTO> obtenerHistorialPrecios(Long insumoId) {
+        if (!insumoRepository.existsById(insumoId)) {
+            throw new ResourceNotFoundException("Insumo no encontrado");
+        }
+        List<PrecioHistoricoInsumoDTO> precios = new ArrayList<>();
+        detalleCompraRepository.findHistorialPreciosPorInsumo(insumoId).forEach(detalle -> {
+            Double precio = detalle.getCostoPorUnidadConsumo();
+            if (precio != null && Double.isFinite(precio) && precio > 0) {
+                precios.add(new PrecioHistoricoInsumoDTO(
+                        detalle.getCompra().getFechaCompra().atStartOfDay(),
+                        precio,
+                        "COMPRA",
+                        detalle.getCompra().getFolio()));
+            }
+        });
+        kardexRepository.findEntradasConPrecioPropio(insumoId).forEach(movimiento -> {
+            Double precio = movimiento.getCostoUnitario();
+            if (precio != null && Double.isFinite(precio) && precio > 0) {
+                precios.add(new PrecioHistoricoInsumoDTO(
+                        movimiento.getFecha(), precio, movimiento.getConcepto(), movimiento.getReferencia()));
+            }
+        });
+        precios.sort(Comparator.comparing(PrecioHistoricoInsumoDTO::fecha));
+        return precios;
+    }
 
     /**
      * REGISTRAR una entrada por compra
@@ -48,6 +80,23 @@ public class KardexService {
             String observaciones,
             Double stockAnterior,
             Double stockNuevo) {
+        return registrarEntradaCompra(insumoId, cantidad, costoUnitario, documento, compraId,
+                observaciones, stockAnterior, stockNuevo, null, null, null);
+    }
+
+    @Transactional
+    public MovimientoInsumoResponseDTO registrarEntradaCompra(
+            Long insumoId,
+            Double cantidad,
+            Double costoUnitario,
+            String documento,
+            Long compraId,
+            String observaciones,
+            Double stockAnterior,
+            Double stockNuevo,
+            String entregadoPor,
+            String recibidoPor,
+            String recepcionId) {
         
         log.info("Registrando entrada por compra - Insumo ID: {}, Cantidad: {}", insumoId, cantidad);
         
@@ -73,6 +122,9 @@ public class KardexService {
                 .stockAnterior(stockAnteriorSeguro)
                 .stockNuevo(stockNuevoSeguro)
                 .compraId(compraId)
+                .entregadoPor(entregadoPor)
+                .recibidoPor(recibidoPor)
+                .recepcionId(recepcionId)
                 .build();
         
         MovimientoInsumoModel saved = kardexRepository.save(movimiento);
@@ -357,6 +409,9 @@ public class KardexService {
                 .stockAnterior(movimiento.getStockAnterior())
                 .stockNuevo(movimiento.getStockNuevo())
                 .usuario(movimiento.getUsuario())
+                .entregadoPor(movimiento.getEntregadoPor())
+                .recibidoPor(movimiento.getRecibidoPor())
+                .recepcionId(movimiento.getRecepcionId())
                 .compraId(movimiento.getCompraId())
                 .proveedorId(proveedor != null ? proveedor.getId() : null)
                 .proveedorNombre(obtenerNombreProveedor(proveedor))

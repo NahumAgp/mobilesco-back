@@ -61,7 +61,9 @@ class CompraServiceBorradorTest {
                 detalleCompraRepository,
                 cuentaPorPagarRepository,
                 detalleCompraService,
-                kardexService);
+                kardexService,
+                mock(ComprobanteCompraService.class),
+                mock(CompraAutorNombreService.class));
     }
 
     @Test
@@ -294,6 +296,7 @@ class CompraServiceBorradorTest {
                 .impuesto(0.0)
                 .total(100.0)
                 .estado("BORRADOR")
+                .comprobanteId("comprobante-prueba")
                 .activo(true)
                 .build();
     }

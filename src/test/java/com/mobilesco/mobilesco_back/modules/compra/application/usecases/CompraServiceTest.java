@@ -1,6 +1,7 @@
 package com.mobilesco.mobilesco_back.modules.compra.application.usecases;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -8,11 +9,17 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.Optional;
+import java.util.List;
+import java.time.LocalDate;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.PageRequest;
 
 import com.mobilesco.mobilesco_back.modules.compra.domain.models.CompraModel;
+import com.mobilesco.mobilesco_back.modules.compra.domain.models.DetalleCompraModel;
+import com.mobilesco.mobilesco_back.modules.insumo.domain.models.InsumoModel;
+import com.mobilesco.mobilesco_back.modules.unidadmedida.domain.models.UnidadMedidaModel;
 import com.mobilesco.mobilesco_back.modules.compra.infrastructure.out.persistence.repositories.CompraRepository;
 import com.mobilesco.mobilesco_back.modules.compra.infrastructure.out.persistence.repositories.CuentaPorPagarRepository;
 import com.mobilesco.mobilesco_back.modules.compra.infrastructure.out.persistence.repositories.DetalleCompraRepository;
@@ -24,6 +31,7 @@ import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.Valida
 class CompraServiceTest {
 
     private CompraRepository compraRepository;
+    private DetalleCompraRepository detalleCompraRepository;
     private CompraService service;
 
     @BeforeEach
@@ -31,7 +39,7 @@ class CompraServiceTest {
         compraRepository = mock(CompraRepository.class);
         ProveedorRepository proveedorRepository = mock(ProveedorRepository.class);
         InsumoRepository insumoRepository = mock(InsumoRepository.class);
-        DetalleCompraRepository detalleCompraRepository = mock(DetalleCompraRepository.class);
+        detalleCompraRepository = mock(DetalleCompraRepository.class);
         CuentaPorPagarRepository cuentaPorPagarRepository = mock(CuentaPorPagarRepository.class);
         DetalleCompraService detalleCompraService = mock(DetalleCompraService.class);
         KardexService kardexService = mock(KardexService.class);
@@ -43,7 +51,9 @@ class CompraServiceTest {
                 detalleCompraRepository,
                 cuentaPorPagarRepository,
                 detalleCompraService,
-                kardexService);
+                kardexService,
+                mock(ComprobanteCompraService.class),
+                mock(CompraAutorNombreService.class));
     }
 
     @Test
@@ -73,5 +83,22 @@ class CompraServiceTest {
 
         assertThrows(ValidationException.class, () -> service.eliminar(11L));
         verify(compraRepository, never()).save(compra);
+    }
+
+    @Test
+    void preciosAnterioresConservanElUltimoPrecioDeCadaInsumo() {
+        InsumoModel insumo = InsumoModel.builder().id(8L).nombre("Tela exterior").build();
+        UnidadMedidaModel unidad = new UnidadMedidaModel();
+        unidad.setSimbolo("m");
+        DetalleCompraModel reciente = DetalleCompraModel.builder()
+                .insumo(insumo).unidadCompra(unidad).precioUnitario(42.0).factorConversion(1.0)
+                .compra(CompraModel.builder().fechaCompra(LocalDate.of(2026, 11, 8)).build()).build();
+        when(detalleCompraRepository.findPrecioAnteriorPorInsumo(8L, PageRequest.of(0, 1))).thenReturn(List.of(reciente));
+
+        var precios = service.obtenerPreciosAnteriores(List.of(8L));
+
+        assertEquals(1, precios.size());
+        assertEquals(42.0, precios.get(8L).precioUnitario());
+        assertEquals("m", precios.get(8L).unidadCompraSimbolo());
     }
 }

@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.data.domain.PageRequest;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,6 +21,7 @@ import com.mobilesco.mobilesco_back.modules.producto.infrastructure.out.persiste
 import com.mobilesco.mobilesco_back.modules.requisicionalmacen.domain.models.EstadoRequisicionAlmacen;
 import com.mobilesco.mobilesco_back.modules.requisicionalmacen.infrastructure.out.persistence.repositories.RequisicionAlmacenRepository;
 import com.mobilesco.mobilesco_back.modules.salidainsumo.infrastructure.out.persistence.repositories.DetalleSalidaInsumoRepository;
+import com.mobilesco.mobilesco_back.modules.salidainsumo.infrastructure.out.persistence.repositories.SalidaInsumoRepository;
 import com.mobilesco.mobilesco_back.modules.tablero.domain.PeriodoTablero;
 import com.mobilesco.mobilesco_back.modules.tablero.infrastructure.in.api.dtos.TableroResumenDTO;
 
@@ -42,6 +44,7 @@ public class TableroService {
     private final RequisicionAlmacenRepository requisicionAlmacenRepository;
     private final ProductoRepository productoRepository;
     private final DetalleSalidaInsumoRepository detalleSalidaInsumoRepository;
+    private final SalidaInsumoRepository salidaInsumoRepository;
 
     @Transactional(readOnly = true)
     public TableroResumenDTO obtenerResumen(PeriodoTablero periodoSolicitado) {
@@ -57,7 +60,12 @@ public class TableroService {
         long stockBajo = insumoRepository.countWithStockBajo();
         long requisicionesPendientes = requisicionAlmacenRepository.countByEstadoIn(REQUISICIONES_PENDIENTES);
         long comprasPendientes = compraRepository.countByEstadoInAndActivoTrue(COMPRAS_PENDIENTES);
+        var comprasPeriodo = compraRepository.resumirParaTablero(rango.desde(), rango.hasta());
+        long salidasPeriodo = salidaInsumoRepository.countByActivoTrueAndFechaSalidaGreaterThanEqualAndFechaSalidaLessThan(
+                rango.desde().atStartOfDay(), rango.hasta().atStartOfDay());
         long cuentasPendientes = cuentaPorPagarRepository.countByEstadoInAndActivoTrue(CUENTAS_PENDIENTES);
+        long cuentasVencidas = cuentaPorPagarRepository.countByEstadoInAndActivoTrueAndFechaVencimientoBefore(
+                CUENTAS_PENDIENTES, hoy);
         Double saldoPendiente = cuentaPorPagarRepository.sumarSaldoPendientePorEstados(CUENTAS_PENDIENTES);
         BigDecimal saldoPorPagar = BigDecimal.valueOf(saldoPendiente == null ? 0 : saldoPendiente);
         long productosActivos = productoRepository.countByActivoTrue();
@@ -73,7 +81,7 @@ public class TableroService {
                 ? BigDecimal.ZERO.setScale(2)
                 : consumoMensual.divide(valorInventario, 2, RoundingMode.HALF_UP);
 
-        return TableroResumenDTO.builder()
+        var resultado = TableroResumenDTO.builder()
                 .periodo(periodo).desde(rango.desde()).hasta(rango.hasta().minusDays(1))
                 .indicadores(TableroResumenDTO.Indicadores.builder()
                         .cotizacionesActivas(activas)
@@ -87,6 +95,11 @@ public class TableroService {
                                 resumen == null ? null : resumen.getDecisionesActuales()))
                         .build())
                 .indicadoresOperativos(TableroResumenDTO.IndicadoresOperativos.builder()
+                        .comprasPeriodo(valor(comprasPeriodo == null ? null : comprasPeriodo.getCantidad()))
+                        .montoCompradoPeriodo(dinero(BigDecimal.valueOf(
+                                comprasPeriodo == null || comprasPeriodo.getMonto() == null ? 0 : comprasPeriodo.getMonto())))
+                        .salidasPeriodo(salidasPeriodo)
+                        .cuentasPorPagarVencidas(cuentasVencidas)
                         .insumosStockBajo(stockBajo)
                         .requisicionesPendientes(requisicionesPendientes)
                         .comprasPendientesRecepcion(comprasPendientes)
@@ -107,6 +120,48 @@ public class TableroService {
                         .toList())
                 .alertas(crearAlertas(vencidas, porVencer, stockBajo))
                 .build();
+        ocultarIndicadoresSinPermiso(resultado);
+        return resultado;
+    }
+
+    private void ocultarIndicadoresSinPermiso(TableroResumenDTO resultado) {
+        var autenticacion = SecurityContextHolder.getContext().getAuthentication();
+        if (autenticacion == null) return; // Las solicitudes HTTP ya exigen VIEW_DASHBOARD.
+        var permisos = autenticacion.getAuthorities().stream().map(a -> a.getAuthority()).toList();
+        var operacion = resultado.getIndicadoresOperativos();
+        if (!permisos.contains("VIEW_QUOTES")) {
+            var indicadores = resultado.getIndicadores();
+            indicadores.setCotizacionesActivas(0);
+            indicadores.setCotizacionesPeriodo(0);
+            indicadores.setMontoCotizado(BigDecimal.ZERO.setScale(2));
+            indicadores.setVariacionMontoPorcentaje(null);
+            indicadores.setTasaCierrePorcentaje(BigDecimal.ZERO.setScale(1));
+            resultado.setCotizacionesRecientes(List.of());
+        }
+        if (!permisos.contains("VIEW_PURCHASES")) {
+            operacion.setComprasPeriodo(0);
+            operacion.setMontoCompradoPeriodo(BigDecimal.ZERO.setScale(2));
+            operacion.setComprasPendientesRecepcion(0);
+        }
+        if (!permisos.contains("VIEW_PURCHASES") || !permisos.contains("VIEW_ACCOUNTS_PAYABLE")) {
+            operacion.setCuentasPorPagarPendientes(0);
+            operacion.setCuentasPorPagarVencidas(0);
+            operacion.setSaldoPorPagar(BigDecimal.ZERO.setScale(2));
+        }
+        if (!permisos.contains("VIEW_INVENTORY_OUTPUTS")) operacion.setSalidasPeriodo(0);
+        if (!permisos.contains("VIEW_WAREHOUSE_REQUISITIONS")) operacion.setRequisicionesPendientes(0);
+        if (!permisos.contains("VIEW_PRODUCTS")) operacion.setProductosActivos(0);
+        if (!permisos.contains("VIEW_INVENTORY")) {
+            operacion.setInsumosStockBajo(0);
+            var inventario = resultado.getIndicadoresInventario();
+            inventario.setValorTotalInventario(BigDecimal.ZERO.setScale(2));
+            inventario.setConsumoMensual(BigDecimal.ZERO.setScale(2));
+            inventario.setRotacionMensual(BigDecimal.ZERO.setScale(2));
+        }
+        resultado.setAlertas(resultado.getAlertas().stream()
+                .filter(a -> "STOCK_BAJO".equals(a.getTipo())
+                        ? permisos.contains("VIEW_INVENTORY") : permisos.contains("VIEW_QUOTES"))
+                .toList());
     }
 
     private List<TableroResumenDTO.Alerta> crearAlertas(long vencidas, long porVencer, long stockBajo) {

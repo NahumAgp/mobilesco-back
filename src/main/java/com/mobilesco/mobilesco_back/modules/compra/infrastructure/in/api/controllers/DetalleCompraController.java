@@ -73,8 +73,11 @@ public class DetalleCompraController {
             @PathVariable Long id,
             @RequestParam Double cantidadRecibida,
             @RequestParam(required = false) String entregadoPor,
-            @RequestParam(required = false) String motivoNoRecepcion) {
-        return ResponseEntity.ok(detalleCompraService.recibirParcial(id, cantidadRecibida, entregadoPor, motivoNoRecepcion));
+            @RequestParam(required = false) String motivoNoRecepcion,
+            @RequestParam(required = false) String recibidoPor,
+            @RequestParam(required = false) String recepcionId) {
+        return ResponseEntity.ok(detalleCompraService.recibirParcial(
+                id, cantidadRecibida, entregadoPor, motivoNoRecepcion, recibidoPor, recepcionId));
     }
 
     @Operation(summary = "Eliminar detalle")

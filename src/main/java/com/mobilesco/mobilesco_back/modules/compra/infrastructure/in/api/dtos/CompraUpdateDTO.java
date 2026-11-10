@@ -21,6 +21,7 @@ public class CompraUpdateDTO {
     private Double total;
     private String observaciones;
     private String entregadoPor;
+    private String comprobanteId;
     private String estado;
     private Boolean activo;
 

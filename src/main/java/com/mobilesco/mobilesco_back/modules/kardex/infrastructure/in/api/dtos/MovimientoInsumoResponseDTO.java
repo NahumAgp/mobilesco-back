@@ -31,6 +31,9 @@ public class MovimientoInsumoResponseDTO {
     private Double stockAnterior;
     private Double stockNuevo;
     private String usuario;
+    private String entregadoPor;
+    private String recibidoPor;
+    private String recepcionId;
     
     // Referencias
     private Long compraId;

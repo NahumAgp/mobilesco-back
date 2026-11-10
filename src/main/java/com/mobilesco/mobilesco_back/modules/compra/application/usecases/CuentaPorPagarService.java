@@ -55,6 +55,7 @@ import com.mobilesco.mobilesco_back.modules.compra.infrastructure.out.persistenc
 import com.mobilesco.mobilesco_back.modules.proveedor.domain.models.ProveedorModel;
 import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.ResourceNotFoundException;
 import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.ValidationException;
+import com.mobilesco.mobilesco_back.modules.shared.infrastructure.excel.ExcelReportBuilder;
 
 import lombok.RequiredArgsConstructor;
 
@@ -109,6 +110,14 @@ public class CuentaPorPagarService {
                 fechaFin);
 
         try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            XSSFSheet portada = workbook.createSheet("Portada");
+            for (int columna = 0; columna < 6; columna++) portada.setColumnWidth(columna, 18 * 256);
+            portada.createRow(0).setHeightInPoints(45);
+            portada.createRow(1).setHeightInPoints(30);
+            portada.createRow(2).setHeightInPoints(20);
+            ExcelReportBuilder.addDocumentLogo(workbook, portada, 0, 0, 4, 3);
+            portada.createRow(5).createCell(0).setCellValue("Reporte de cuentas por pagar");
+            portada.createRow(7).createCell(0).setCellValue("Cuentas incluidas: " + cuentas.size());
             Map<String, CellStyle> styles = crearEstilos(workbook);
             Sheet detalle = workbook.createSheet("Detalle");
             Sheet resumen = workbook.createSheet("Resumen mensual");
@@ -248,6 +257,9 @@ public class CuentaPorPagarService {
                 .proveedorRfc(proveedor.getRfc())
                 .proveedorNombreCompleto(nombreCompleto)
                 .entregadoPor(compra.getEntregadoPor())
+                .realizadoPor(compra.getRealizadoPor())
+                .comprobanteId(compra.getComprobanteId())
+                .comprobanteNombre(compra.getComprobanteNombre())
                 .tipoDocumento(compra.getTipoDocumento())
                 .numeroDocumento(compra.getNumeroDocumento())
                 .metodoPago(compra.getMetodoPago())

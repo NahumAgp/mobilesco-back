@@ -57,6 +57,9 @@ public class NivelModel {
 
     @Column(name = "costo_inicial_pendiente", nullable = false)
     private Boolean costoInicialPendiente = false;
+
+    @Column(name = "costo_inicial_grupos", columnDefinition = "TEXT")
+    private String costoInicialGrupos;
     
     @Column(name = "created_at")
     private LocalDateTime createdAt;

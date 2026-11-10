@@ -82,6 +82,15 @@ public class CompraModel {
     @Column(name = "entregado_por", length = 150)
     private String entregadoPor;
 
+    @Column(name = "realizado_por", length = 150)
+    private String realizadoPor;
+
+    @Column(name = "comprobante_id", length = 36)
+    private String comprobanteId;
+
+    @Column(name = "comprobante_nombre", length = 128)
+    private String comprobanteNombre;
+
     @Column(name = "estado", length = 20)
     @Builder.Default
     private String estado = "PENDIENTE";

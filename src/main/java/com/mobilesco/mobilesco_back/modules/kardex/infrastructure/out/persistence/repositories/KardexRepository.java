@@ -27,6 +27,16 @@ public interface KardexRepository extends JpaRepository<MovimientoInsumoModel, L
     
     // Movimientos por concepto
     List<MovimientoInsumoModel> findByInsumoIdAndConceptoOrderByFechaDesc(Long insumoId, String concepto);
+
+    @Query("""
+            SELECT m FROM MovimientoInsumoModel m
+            WHERE m.insumo.id = :insumoId
+              AND m.tipo = 'ENTRADA'
+              AND m.concepto NOT IN ('COMPRA', 'DEVOLUCION', 'AJUSTE')
+              AND m.costoUnitario > 0
+            ORDER BY m.fecha ASC, m.id ASC
+            """)
+    List<MovimientoInsumoModel> findEntradasConPrecioPropio(@Param("insumoId") Long insumoId);
     
     // Movimientos por rango de fechas
     List<MovimientoInsumoModel> findByInsumoIdAndFechaBetweenOrderByFechaDesc(

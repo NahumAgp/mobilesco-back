@@ -20,7 +20,8 @@ class DetalleCompraControllerTest {
     void endpointsDeGestionDeDetalleCompraEstanProtegidos() throws Exception {
         assertPreAuthorize("crear", ROLES_GESTION_COMPRAS, Long.class, DetalleCompraCreateDTO.class);
         assertPreAuthorize("actualizar", ROLES_GESTION_COMPRAS, Long.class, DetalleCompraUpdateDTO.class);
-        assertPreAuthorize("recibirParcial", ROLES_GESTION_COMPRAS, Long.class, Double.class, String.class, String.class);
+        assertPreAuthorize("recibirParcial", ROLES_GESTION_COMPRAS,
+                Long.class, Double.class, String.class, String.class, String.class, String.class);
         assertPreAuthorize("eliminar", ROLES_GESTION_COMPRAS, Long.class);
     }
 

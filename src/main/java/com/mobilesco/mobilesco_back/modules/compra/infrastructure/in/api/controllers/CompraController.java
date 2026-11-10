@@ -1,11 +1,17 @@
 package com.mobilesco.mobilesco_back.modules.compra.infrastructure.in.api.controllers;
 
 import java.time.LocalDate;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -17,13 +23,19 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import com.mobilesco.mobilesco_back.config.ApiPaths;
 import com.mobilesco.mobilesco_back.modules.compra.domain.models.CompraModel;
 import com.mobilesco.mobilesco_back.modules.compra.infrastructure.in.api.dtos.CompraCreateDTO;
 import com.mobilesco.mobilesco_back.modules.compra.infrastructure.in.api.dtos.CompraResponseDTO;
+import com.mobilesco.mobilesco_back.modules.compra.infrastructure.in.api.dtos.CompraReporteFilaDTO;
+import com.mobilesco.mobilesco_back.modules.compra.infrastructure.in.api.dtos.ComprobanteCargadoDTO;
 import com.mobilesco.mobilesco_back.modules.compra.infrastructure.in.api.dtos.CompraUpdateDTO;
+import com.mobilesco.mobilesco_back.modules.compra.infrastructure.in.api.dtos.PrecioAnteriorCompraDTO;
 import com.mobilesco.mobilesco_back.modules.compra.application.usecases.CompraService;
+import com.mobilesco.mobilesco_back.modules.compra.application.usecases.CompraReporteService;
+import com.mobilesco.mobilesco_back.modules.compra.application.usecases.ComprobanteCompraService;
 import com.mobilesco.mobilesco_back.modules.shared.infrastructure.sort.TypeSafeSorts;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -42,6 +54,38 @@ public class CompraController {
     private static final String ROLES_ELIMINAR_COMPRAS = "hasAuthority('VIEW_PURCHASES') and hasAuthority('ACTION_PURCHASES_DELETE')";
 
     private final CompraService compraService;
+    private final CompraReporteService compraReporteService;
+    private final ComprobanteCompraService comprobanteCompraService;
+
+    @Operation(summary = "Cargar comprobante antes de registrar una compra")
+    @PostMapping(value = "/comprobante", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize(ROLES_GESTION_COMPRAS)
+    public ResponseEntity<ComprobanteCargadoDTO> subirComprobante(@RequestParam("archivo") MultipartFile archivo) {
+        return ResponseEntity.ok(comprobanteCompraService.subir(archivo));
+    }
+
+    @Operation(summary = "Consultar el comprobante asociado a una compra")
+    @GetMapping("/{id}/comprobante")
+    @PreAuthorize(PERMISO_VER_COMPRAS)
+    public ResponseEntity<byte[]> obtenerComprobante(@PathVariable Long id) {
+        var comprobante = comprobanteCompraService.obtenerDeCompra(id);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(comprobante.getTipo()))
+                .contentLength(comprobante.getContenido().length)
+                .cacheControl(CacheControl.noStore())
+                .header("X-Content-Type-Options", "nosniff")
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.inline().filename(comprobante.getNombre(), StandardCharsets.UTF_8).build().toString())
+                .body(comprobante.getContenido());
+    }
+
+    @Operation(summary = "Consultar el último precio de compra por insumo")
+    @GetMapping("/precios-anteriores")
+    @PreAuthorize(PERMISO_VER_COMPRAS)
+    public ResponseEntity<Map<Long, PrecioAnteriorCompraDTO>> obtenerPreciosAnteriores(
+            @RequestParam List<Long> insumoIds) {
+        return ResponseEntity.ok(compraService.obtenerPreciosAnteriores(insumoIds));
+    }
 
     @Operation(summary = "Crear nueva compra")
     @PostMapping
@@ -118,6 +162,36 @@ public class CompraController {
                 fechaInicio,
                 fechaFin,
                 pageable));
+    }
+
+    @Operation(summary = "Consultar todas las filas del reporte de compras con los filtros activos")
+    @GetMapping("/reporte/datos")
+    @PreAuthorize(PERMISO_VER_COMPRAS)
+    public ResponseEntity<List<CompraReporteFilaDTO>> datosReporte(
+            @RequestParam(required = false) String busqueda,
+            @RequestParam(required = false) String estado,
+            @RequestParam(required = false) String proveedor,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaInicio,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaFin) {
+        return ResponseEntity.ok(compraReporteService.listarFilas(
+                busqueda, estado, proveedor, fechaInicio, fechaFin));
+    }
+
+    @Operation(summary = "Exportar todas las compras filtradas a Excel")
+    @GetMapping("/reporte/excel")
+    @PreAuthorize(PERMISO_VER_COMPRAS)
+    public ResponseEntity<byte[]> exportarExcel(
+            @RequestParam(required = false) String busqueda,
+            @RequestParam(required = false) String estado,
+            @RequestParam(required = false) String proveedor,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaInicio,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaFin) {
+        byte[] excel = compraReporteService.generarExcel(compraReporteService.listarFilas(
+                busqueda, estado, proveedor, fechaInicio, fechaFin));
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"reporte-compras.xlsx\"")
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(excel);
     }
 
     @Operation(summary = "Listar compras por proveedor")

@@ -3,6 +3,7 @@ package com.mobilesco.mobilesco_back.modules.kardex.infrastructure.in.api.contro
 import com.mobilesco.mobilesco_back.config.ApiPaths;
 import com.mobilesco.mobilesco_back.modules.kardex.domain.models.MovimientoInsumoModel;
 import com.mobilesco.mobilesco_back.modules.kardex.infrastructure.in.api.dtos.MovimientoInsumoResponseDTO;
+import com.mobilesco.mobilesco_back.modules.kardex.infrastructure.in.api.dtos.PrecioHistoricoInsumoDTO;
 import com.mobilesco.mobilesco_back.modules.kardex.application.usecases.KardexService;
 import com.mobilesco.mobilesco_back.modules.shared.infrastructure.sort.TypeSafeSorts;
 import io.swagger.v3.oas.annotations.Operation;
@@ -26,6 +27,13 @@ public class KardexController {
     private static final String PERMISO_VER_KARDEX = "hasAuthority('VIEW_KARDEX')";
 
     private final KardexService kardexService;
+
+    @Operation(summary = "Obtener evolución de precios de un insumo")
+    @GetMapping("/insumo/{insumoId}/precios")
+    @PreAuthorize(PERMISO_VER_KARDEX)
+    public ResponseEntity<List<PrecioHistoricoInsumoDTO>> getHistorialPrecios(@PathVariable Long insumoId) {
+        return ResponseEntity.ok(kardexService.obtenerHistorialPrecios(insumoId));
+    }
 
     @Operation(summary = "Obtener historial de un insumo")
     @GetMapping("/insumo/{insumoId}")

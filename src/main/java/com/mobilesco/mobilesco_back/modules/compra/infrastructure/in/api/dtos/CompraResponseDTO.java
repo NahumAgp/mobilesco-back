@@ -25,6 +25,10 @@ public class CompraResponseDTO {
     private String proveedorRfc;
     private String proveedorNombreCompleto;  // nombre + apellidos
     private String entregadoPor;
+    private String realizadoPor;
+    private String realizadoPorNombre;
+    private String comprobanteId;
+    private String comprobanteNombre;
     
     private String tipoDocumento;
     private String numeroDocumento;

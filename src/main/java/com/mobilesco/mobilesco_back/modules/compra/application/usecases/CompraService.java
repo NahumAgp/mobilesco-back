@@ -2,9 +2,14 @@ package com.mobilesco.mobilesco_back.modules.compra.application.usecases;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -16,9 +21,11 @@ import com.mobilesco.mobilesco_back.modules.compra.infrastructure.in.api.dtos.Co
 import com.mobilesco.mobilesco_back.modules.compra.infrastructure.in.api.dtos.CompraUpdateDTO;
 import com.mobilesco.mobilesco_back.modules.compra.infrastructure.in.api.dtos.DetalleCompraCreateDTO;
 import com.mobilesco.mobilesco_back.modules.compra.infrastructure.in.api.dtos.DetalleCompraResponseDTO;
+import com.mobilesco.mobilesco_back.modules.compra.infrastructure.in.api.dtos.PrecioAnteriorCompraDTO;
 import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.ResourceNotFoundException;
 import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.ValidationException;
 import com.mobilesco.mobilesco_back.modules.compra.domain.models.CompraModel;
+import com.mobilesco.mobilesco_back.modules.compra.domain.models.ComprobanteCompraModel;
 import com.mobilesco.mobilesco_back.modules.compra.domain.models.CuentaPorPagarModel;
 import com.mobilesco.mobilesco_back.modules.compra.domain.models.DetalleCompraModel;
 import com.mobilesco.mobilesco_back.modules.insumo.domain.models.InsumoModel;
@@ -45,6 +52,27 @@ public class CompraService {
     private final CuentaPorPagarRepository cuentaPorPagarRepository;
     private final DetalleCompraService detalleCompraService;
     private final KardexService kardexService;
+    private final ComprobanteCompraService comprobanteCompraService;
+    private final CompraAutorNombreService compraAutorNombreService;
+
+    @Transactional(readOnly = true)
+    public Map<Long, PrecioAnteriorCompraDTO> obtenerPreciosAnteriores(Collection<Long> insumoIds) {
+        Map<Long, PrecioAnteriorCompraDTO> precios = new LinkedHashMap<>();
+        if (insumoIds == null || insumoIds.isEmpty()) return precios;
+        for (Long insumoId : insumoIds.stream().filter(id -> id != null && id > 0).distinct().toList()) {
+            List<DetalleCompraModel> ultimos = detalleCompraRepository.findPrecioAnteriorPorInsumo(insumoId, PageRequest.of(0, 1));
+            if (ultimos.isEmpty()) continue;
+            DetalleCompraModel detalle = ultimos.get(0);
+            precios.put(insumoId, new PrecioAnteriorCompraDTO(
+                    insumoId,
+                    detalle.getInsumo().getNombre(),
+                    detalle.getPrecioUnitario(),
+                    detalle.getFactorConversion(),
+                    detalle.getUnidadCompra().getSimbolo(),
+                    detalle.getCompra().getFechaCompra()));
+        }
+        return precios;
+    }
 
     /**
      * CREAR una nueva compra con sus detalles
@@ -65,6 +93,8 @@ public class CompraService {
         if (dto.getDetalles() == null || dto.getDetalles().isEmpty()) {
             throw new ValidationException("La compra debe tener al menos un detalle");
         }
+        ComprobanteCompraModel comprobante = comprobanteCompraService.exigirDisponible(
+                dto.getComprobanteId(), obtenerUsuarioAutenticado());
         
         // Crear compra
         CompraModel compra = CompraModel.builder()
@@ -79,11 +109,14 @@ public class CompraService {
                 .impuesto(dto.getImpuesto())
                 .total(dto.getTotal())
                 .observaciones(dto.getObservaciones())
+                .realizadoPor(obtenerUsuarioAutenticado())
                 .estado("PENDIENTE")
                 .activo(true)
                 .build();
         
         CompraModel savedCompra = compraRepository.save(compra);
+        comprobanteCompraService.vincular(comprobante, savedCompra);
+        compraRepository.save(savedCompra);
         log.info("Compra creada con ID: {}", savedCompra.getId());
         actualizarUltimoContactoProveedor(savedCompra.getProveedor());
         
@@ -153,6 +186,11 @@ public class CompraService {
         if (dto.getDetalles() != null && !permiteEditarPartidas) {
             throw new ValidationException("Las partidas solo pueden editarse en una compra BORRADOR o PENDIENTE");
         }
+        if (dto.getComprobanteId() != null && !dto.getComprobanteId().equals(compra.getComprobanteId())) {
+            ComprobanteCompraModel comprobante = comprobanteCompraService.exigirDisponible(
+                    dto.getComprobanteId(), obtenerUsuarioAutenticado());
+            comprobanteCompraService.vincular(comprobante, compra);
+        }
         
         // Actualizar campos
         if (dto.getFolio() != null) compra.setFolio(dto.getFolio());
@@ -202,6 +240,8 @@ public class CompraService {
     @Transactional
     public CompraResponseDTO recibirCompra(Long id) {
         log.info("Recibiendo compra ID: {}", id);
+        String recibidoPor = obtenerUsuarioAutenticado();
+        String recepcionId = UUID.randomUUID().toString();
         
         CompraModel compra = compraRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Compra no encontrada con id: " + id));
@@ -256,7 +296,10 @@ public class CompraService {
                     compra.getId(),
                     "Entrada por compra: " + compra.getFolio(),
                     stockAnterior,
-                    stockNuevo
+                    stockNuevo,
+                    null,
+                    recibidoPor,
+                    recepcionId
             );
 
             detalle.setCantidadRecibida(detalle.getCantidad());
@@ -288,6 +331,9 @@ public class CompraService {
         }
         if (!Boolean.TRUE.equals(compra.getActivo())) {
             throw new ValidationException("No se puede confirmar una compra inactiva");
+        }
+        if (compra.getComprobanteId() == null) {
+            throw new ValidationException("Carga un comprobante antes de confirmar la compra");
         }
         String metodoPago = normalizarTexto(compra.getMetodoPago());
         if (metodoPago == null) {
@@ -599,6 +645,10 @@ public class CompraService {
                 .proveedorRfc(p.getRfc())
                 .proveedorNombreCompleto(nombreCompleto.trim())
                 .entregadoPor(compra.getEntregadoPor())
+                .realizadoPor(compra.getRealizadoPor())
+                .realizadoPorNombre(compraAutorNombreService.resolver(compra.getRealizadoPor()))
+                .comprobanteId(compra.getComprobanteId())
+                .comprobanteNombre(compra.getComprobanteNombre())
                 
                 .tipoDocumento(compra.getTipoDocumento())
                 .numeroDocumento(compra.getNumeroDocumento())

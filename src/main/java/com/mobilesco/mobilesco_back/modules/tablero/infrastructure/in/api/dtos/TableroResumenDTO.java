@@ -36,6 +36,10 @@ public class TableroResumenDTO {
     @Data
     @Builder
     public static class IndicadoresOperativos {
+        private long comprasPeriodo;
+        private BigDecimal montoCompradoPeriodo;
+        private long salidasPeriodo;
+        private long cuentasPorPagarVencidas;
         private long insumosStockBajo;
         private long requisicionesPendientes;
         private long comprasPendientesRecepcion;

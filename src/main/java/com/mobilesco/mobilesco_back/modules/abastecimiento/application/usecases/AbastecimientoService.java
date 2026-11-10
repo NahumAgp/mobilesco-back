@@ -21,6 +21,8 @@ import java.util.stream.Stream;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import com.mobilesco.mobilesco_back.modules.abastecimiento.infrastructure.in.api.dtos.CompraBorradorCreadaDTO;
 import com.mobilesco.mobilesco_back.modules.abastecimiento.infrastructure.in.api.dtos.ComprasBorradorResponseDTO;
@@ -316,6 +318,7 @@ public class AbastecimientoService {
                 .impuesto(0.0)
                 .total(0.0)
                 .observaciones("Generada por abastecimiento asistido; cantidades y precios sujetos a revisión.")
+                .realizadoPor(usuarioAutenticado())
                 .estado(ESTADO_BORRADOR)
                 .activo(true)
                 .build();
@@ -391,6 +394,12 @@ public class AbastecimientoService {
                         "El insumo " + seleccion.getInsumoId() + " está seleccionado más de una vez");
             }
         }
+    }
+
+    private String usuarioAutenticado() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        return authentication != null && authentication.getName() != null
+                ? authentication.getName() : "desconocido";
     }
 
     private Map<Long, InsumoModel> bloquearInsumosEnOrden(Set<Long> insumoIds) {

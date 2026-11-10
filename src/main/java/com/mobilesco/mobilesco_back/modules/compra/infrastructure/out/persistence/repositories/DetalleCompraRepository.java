@@ -21,6 +21,29 @@ public interface DetalleCompraRepository extends JpaRepository<DetalleCompraMode
     @Query("SELECT d FROM DetalleCompraModel d WHERE d.insumo.id = :insumoId ORDER BY d.compra.fechaCompra DESC")
     List<DetalleCompraModel> findUltimasComprasByInsumo(@Param("insumoId") Long insumoId);
 
+    @Query("""
+            SELECT d FROM DetalleCompraModel d
+            JOIN FETCH d.compra c
+            JOIN FETCH d.insumo i
+            JOIN FETCH d.unidadCompra u
+            WHERE i.id = :insumoId
+              AND c.activo = true
+              AND c.estado IN ('PENDIENTE', 'RECIBIDA_PARCIAL', 'RECIBIDA')
+            ORDER BY c.fechaCompra DESC, c.fechaRegistro DESC, d.id DESC
+            """)
+    List<DetalleCompraModel> findPrecioAnteriorPorInsumo(@Param("insumoId") Long insumoId, Pageable pageable);
+
+    @Query("""
+            SELECT d FROM DetalleCompraModel d
+            JOIN FETCH d.compra c
+            WHERE d.insumo.id = :insumoId
+              AND c.activo = true
+              AND c.estado IN ('PENDIENTE', 'RECIBIDA_PARCIAL', 'RECIBIDA')
+              AND d.precioUnitario > 0
+            ORDER BY c.fechaCompra ASC, d.id ASC
+            """)
+    List<DetalleCompraModel> findHistorialPreciosPorInsumo(@Param("insumoId") Long insumoId);
+
     @Query("SELECT d FROM DetalleCompraModel d WHERE d.insumo.id = :insumoId AND d.compra.estado = 'RECIBIDA' " +
            "ORDER BY d.compra.fechaRecepcion DESC, d.compra.fechaCompra DESC, d.id DESC")
     List<DetalleCompraModel> findUltimasComprasRecibidasByInsumo(@Param("insumoId") Long insumoId, Pageable pageable);

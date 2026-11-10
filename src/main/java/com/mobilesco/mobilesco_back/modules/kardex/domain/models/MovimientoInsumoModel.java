@@ -79,6 +79,15 @@ public class MovimientoInsumoModel {
     @Column(name = "usuario", length = 50)
     private String usuario;
 
+    @Column(name = "entregado_por", length = 150)
+    private String entregadoPor;
+
+    @Column(name = "recibido_por", length = 150)
+    private String recibidoPor;
+
+    @Column(name = "recepcion_id", length = 36)
+    private String recepcionId;
+
     // Relaciones opcionales (para trazabilidad)
     @Column(name = "compra_id")
     private Long compraId;
