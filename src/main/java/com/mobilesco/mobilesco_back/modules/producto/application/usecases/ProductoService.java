@@ -622,6 +622,8 @@ public class ProductoService {
         ModeloModel modelo = modeloRepository.findById(modeloId)
                 .filter(m -> Boolean.TRUE.equals(m.getActivo()))
                 .filter(m -> m.getFamilia() != null && Boolean.TRUE.equals(m.getFamilia().getActivo()))
+                .filter(m -> m.getFamilia().getLinea() != null
+                        && Boolean.TRUE.equals(m.getFamilia().getLinea().getActivo()))
                 .orElseThrow(() -> new ResourceNotFoundException("Modelo no encontrado: " + modeloId));
 
         List<ProductoModel> productos = productoRepository.findByModeloId(modeloId).stream()
@@ -741,7 +743,9 @@ public class ProductoService {
     private Stream<ModeloModel> modelosActivosFiltrados(Long familiaId, Long subfamiliaId) {
         return modeloRepository.findByActivo(true).stream()
                 .filter(modelo -> modelo.getFamilia() != null
-                        && Boolean.TRUE.equals(modelo.getFamilia().getActivo()))
+                        && Boolean.TRUE.equals(modelo.getFamilia().getActivo())
+                        && modelo.getFamilia().getLinea() != null
+                        && Boolean.TRUE.equals(modelo.getFamilia().getLinea().getActivo()))
                 .filter(modelo -> familiaId == null
                         || (modelo.getFamilia() != null && familiaId.equals(modelo.getFamilia().getId())))
                 .filter(modelo -> subfamiliaId == null

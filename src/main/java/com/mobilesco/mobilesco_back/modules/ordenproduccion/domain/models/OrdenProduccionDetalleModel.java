@@ -20,6 +20,8 @@ public class OrdenProduccionDetalleModel {
     @Column(name="cantidad_terminada", nullable=false, precision=14, scale=3) @Builder.Default private BigDecimal cantidadTerminada=BigDecimal.ZERO;
     @OneToMany(mappedBy="detalle", cascade=CascadeType.ALL, orphanRemoval=true) @OrderBy("secuencia asc") @Builder.Default
     private List<OrdenProduccionOperacionModel> operaciones=new ArrayList<>();
+    @OneToMany(mappedBy="detalle", cascade=CascadeType.ALL, orphanRemoval=true) @OrderBy("id asc") @Builder.Default
+    private List<OrdenProduccionMaterialPartidaModel> materiales=new ArrayList<>();
     @OneToMany(mappedBy="detalle", cascade=CascadeType.ALL, orphanRemoval=true) @OrderBy("fechaRegistro desc") @Builder.Default
     private List<OrdenProduccionAvanceModel> avances=new ArrayList<>();
 }

@@ -11,6 +11,8 @@ import com.mobilesco.mobilesco_back.dto.common.PageResponseDTO;
 import com.mobilesco.mobilesco_back.modules.pedidoventa.application.usecases.PedidoVentaService;
 import com.mobilesco.mobilesco_back.modules.pedidoventa.domain.models.*;
 import com.mobilesco.mobilesco_back.modules.pedidoventa.infrastructure.in.api.dtos.PedidoVentaResponseDTO;
+import com.mobilesco.mobilesco_back.modules.cotizacion.infrastructure.in.api.dtos.CotizacionRequestDTO;
+import jakarta.validation.Valid;
 import lombok.*;
 import lombok.RequiredArgsConstructor;
 
@@ -28,6 +30,13 @@ public class PedidoVentaController {
     }
 
     @GetMapping("/{id}") public PedidoVentaResponseDTO obtener(@PathVariable Long id) { return service.obtener(id); }
+
+    @PostMapping("/desde-catalogo")
+    @PreAuthorize("hasAuthority('VIEW_SALES_ORDERS') and hasAuthority('ACTION_SALES_ORDERS_CREATE') and hasAuthority('VIEW_QUOTES') and hasAuthority('ACTION_QUOTES_CREATE')")
+    public ResponseEntity<PedidoVentaResponseDTO> crearDesdeCatalogo(@Valid @RequestBody CotizacionRequestDTO solicitud,
+            Authentication auth) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.crearDesdeCatalogo(solicitud, auth.getName()));
+    }
 
     @PostMapping("/desde-cotizacion/{cotizacionId}")
     @PreAuthorize("hasAuthority('VIEW_SALES_ORDERS') and hasAuthority('ACTION_SALES_ORDERS_CREATE') and hasAuthority('VIEW_QUOTES')")

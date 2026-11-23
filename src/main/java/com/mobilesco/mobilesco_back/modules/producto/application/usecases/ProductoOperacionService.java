@@ -92,6 +92,10 @@ public class ProductoOperacionService {
                             .cantidad(cantidad)
                             .orden(orden)
                             .observaciones(dto.getObservaciones())
+                            .instruccionesTecnicas(dto.getInstruccionesTecnicas())
+                            .indicacionesCorte(dto.getIndicacionesCorte())
+                            .indicacionesDoblez(dto.getIndicacionesDoblez())
+                            .criteriosCalidad(dto.getCriteriosCalidad())
                             .activo(true)
                             .build();
                     
@@ -164,6 +168,10 @@ public class ProductoOperacionService {
 
         productoOperacion.setCantidad(dto.getCantidad());
         productoOperacion.setObservaciones(dto.getObservaciones());
+        productoOperacion.setInstruccionesTecnicas(dto.getInstruccionesTecnicas());
+        productoOperacion.setIndicacionesCorte(dto.getIndicacionesCorte());
+        productoOperacion.setIndicacionesDoblez(dto.getIndicacionesDoblez());
+        productoOperacion.setCriteriosCalidad(dto.getCriteriosCalidad());
         if (dto.getOrden() != null) {
             productoOperacion.setOrden(dto.getOrden());
         }
@@ -227,6 +235,10 @@ public class ProductoOperacionService {
                             .producto(producto)
                             .operacion(origen.getOperacion())
                             .observaciones(origen.getObservaciones())
+                            .instruccionesTecnicas(origen.getInstruccionesTecnicas())
+                            .indicacionesCorte(origen.getIndicacionesCorte())
+                            .indicacionesDoblez(origen.getIndicacionesDoblez())
+                            .criteriosCalidad(origen.getCriteriosCalidad())
                             .activo(true)
                             .build();
                 }
@@ -235,6 +247,12 @@ public class ProductoOperacionService {
                 if (dto.getObservaciones() != null) {
                     destino.setObservaciones(dto.getObservaciones());
                 }
+                if (dto.getInstruccionesTecnicas() != null) {
+                    destino.setInstruccionesTecnicas(dto.getInstruccionesTecnicas());
+                }
+                if (dto.getIndicacionesCorte() != null) destino.setIndicacionesCorte(dto.getIndicacionesCorte());
+                if (dto.getIndicacionesDoblez() != null) destino.setIndicacionesDoblez(dto.getIndicacionesDoblez());
+                if (dto.getCriteriosCalidad() != null) destino.setCriteriosCalidad(dto.getCriteriosCalidad());
                 destino.calcularTotales();
                 actualizadas.add(destino);
             }
@@ -324,6 +342,10 @@ public class ProductoOperacionService {
                 .importeActividad(po.getImporteActividadVigente())
                 .orden(po.getOrden())
                 .observaciones(po.getObservaciones())
+                .instruccionesTecnicas(po.getInstruccionesTecnicas())
+                .indicacionesCorte(po.getIndicacionesCorte())
+                .indicacionesDoblez(po.getIndicacionesDoblez())
+                .criteriosCalidad(po.getCriteriosCalidad())
                 .activo(po.getActivo())
                 .fechaRegistro(po.getFechaRegistro())
                 .fechaActualizacion(po.getFechaActualizacion())

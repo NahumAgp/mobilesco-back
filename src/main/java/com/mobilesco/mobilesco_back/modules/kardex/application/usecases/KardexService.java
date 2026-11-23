@@ -6,6 +6,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Page;
@@ -36,6 +37,13 @@ import lombok.extern.slf4j.Slf4j;
 public class KardexService {
 
     private final KardexRepository kardexRepository;
+
+    @Transactional(readOnly = true)
+    public Optional<MovimientoInsumoModel> buscarEntradaCompraPorRecepcion(
+            Long compraId, Long insumoId, String recepcionId) {
+        return kardexRepository.findByCompraIdAndInsumoIdAndRecepcionIdAndConcepto(
+                compraId, insumoId, recepcionId, "COMPRA");
+    }
     private final InsumoRepository insumoRepository;
     private final CompraRepository compraRepository;
     private final DetalleCompraRepository detalleCompraRepository;
@@ -146,6 +154,15 @@ public class KardexService {
             String observaciones,
             Double stockAnterior,
             Double stockNuevo) {
+        return registrarSalidaProduccion(insumoId, cantidad, costoUnitario, produccionId,
+                folioProduccion, observaciones, stockAnterior, stockNuevo, null);
+    }
+
+    @Transactional
+    public MovimientoInsumoResponseDTO registrarSalidaProduccion(
+            Long insumoId, Double cantidad, Double costoUnitario, Long produccionId,
+            String folioProduccion, String observaciones, Double stockAnterior,
+            Double stockNuevo, Long salidaInsumoId) {
         
         log.info("Registrando salida por producción - Insumo ID: {}, Cantidad: {}", insumoId, cantidad);
         
@@ -178,12 +195,36 @@ public class KardexService {
                 .stockAnterior(stockAnteriorSeguro)
                 .stockNuevo(stockNuevoSeguro)
                 .produccionId(produccionId)
+                .salidaInsumoId(salidaInsumoId)
                 .build();
         
         MovimientoInsumoModel saved = kardexRepository.save(movimiento);
         log.info("Movimiento registrado con ID: {}", saved.getId());
         
         return mapToResponseDTO(saved);
+    }
+
+    @Transactional
+    public MovimientoInsumoResponseDTO registrarSalidaAlmacen(
+            Long insumoId, Double cantidad, Double costoUnitario, Long salidaInsumoId,
+            String observaciones, Double stockAnterior, Double stockNuevo) {
+        InsumoModel insumo = insumoRepository.findById(insumoId)
+                .orElseThrow(() -> new ResourceNotFoundException("Insumo no encontrado"));
+        insumo.exigirInsumoDirecto();
+        if (cantidad == null || !Double.isFinite(cantidad) || cantidad <= 0
+                || stockAnterior == null || stockNuevo == null
+                || Math.abs(stockAnterior - cantidad - stockNuevo) > 0.000001 || stockNuevo < 0) {
+            throw new ValidationException("La salida de almacén tiene un saldo o cantidad inválidos");
+        }
+        double costo = costoUnitario == null ? 0.0 : costoUnitario;
+        MovimientoInsumoModel movimiento = MovimientoInsumoModel.builder()
+                .insumo(insumo).fecha(LocalDateTime.now()).tipo("SALIDA")
+                .concepto("SALIDA_ALMACEN").cantidad(cantidad).costoUnitario(costo)
+                .costoTotal(CostoDecimal.de(cantidad).multiply(CostoDecimal.de(costo)).doubleValue())
+                .referencia("Salida #" + salidaInsumoId).observaciones(observaciones)
+                .stockAnterior(stockAnterior).stockNuevo(stockNuevo)
+                .salidaInsumoId(salidaInsumoId).build();
+        return mapToResponseDTO(kardexRepository.save(movimiento));
     }
 
     @Transactional
@@ -222,7 +263,7 @@ public class KardexService {
                 .stockAnterior(stockAnteriorSeguro)
                 .stockNuevo(stockNuevoSeguro)
                 .usuario(usuario)
-                .produccionId(salidaInsumoId)
+                .salidaInsumoId(salidaInsumoId)
                 .build();
 
         MovimientoInsumoModel saved = kardexRepository.save(movimiento);
@@ -416,6 +457,7 @@ public class KardexService {
                 .proveedorId(proveedor != null ? proveedor.getId() : null)
                 .proveedorNombre(obtenerNombreProveedor(proveedor))
                 .produccionId(movimiento.getProduccionId())
+                .salidaInsumoId(movimiento.getSalidaInsumoId())
                 .ajusteId(movimiento.getAjusteId())
                 .fechaRegistro(movimiento.getFechaRegistro())
                 .build();

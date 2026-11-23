@@ -1,6 +1,7 @@
 package com.mobilesco.mobilesco_back.modules.producto.application.usecases;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
@@ -22,6 +23,7 @@ import com.mobilesco.mobilesco_back.modules.costoindirecto.infrastructure.in.api
 import com.mobilesco.mobilesco_back.modules.familia.domain.models.FamiliaModel;
 import com.mobilesco.mobilesco_back.modules.imagen.application.usecases.ImagenService;
 import com.mobilesco.mobilesco_back.modules.insumo.domain.models.InsumoModel;
+import com.mobilesco.mobilesco_back.modules.linea.domain.models.LineaModel;
 import com.mobilesco.mobilesco_back.modules.material.infrastructure.out.persistence.repositories.MaterialRepository;
 import com.mobilesco.mobilesco_back.modules.modelo.domain.models.ModeloModel;
 import com.mobilesco.mobilesco_back.modules.modelo.infrastructure.out.persistence.repositories.ModeloRepository;
@@ -34,6 +36,7 @@ import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.out.persistence.repositories.ProductoInsumoRepository;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.out.persistence.repositories.ProductoOperacionRepository;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.out.persistence.repositories.ProductoRepository;
+import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.ResourceNotFoundException;
 import com.mobilesco.mobilesco_back.modules.subfamilia.domain.models.SubfamiliaModel;
 import com.mobilesco.mobilesco_back.modules.unidadmedida.domain.models.UnidadMedidaModel;
 
@@ -124,6 +127,26 @@ class ProductoServiceCatalogoPublicoTest {
     }
 
     @Test
+    void excluyeModelosDeLineasInactivas() {
+        familiaSalas.getLinea().setActivo(false);
+        when(modeloRepository.findByActivo(true)).thenReturn(List.of(ropero, sala));
+        when(productoRepository.findByActivoTrue()).thenReturn(List.of(
+                variante(100L, ropero, negro, chico),
+                variante(102L, sala, negro, grande)));
+
+        assertEquals(List.of(10L), service.listarCatalogoPublico(null, null, null, null)
+                .stream().map(ModeloCatalogoPublicoDTO::getModeloId).toList());
+    }
+
+    @Test
+    void fichaPublicaNoExponeModeloDeLineaInactiva() {
+        familiaSalas.getLinea().setActivo(false);
+        when(modeloRepository.findById(12L)).thenReturn(Optional.of(sala));
+
+        assertThrows(ResourceNotFoundException.class, () -> service.obtenerFichaPublicaPorModelo(12L));
+    }
+
+    @Test
     void filtraPorFamiliaYSubfamilia() {
         when(modeloRepository.findByActivo(true)).thenReturn(List.of(ropero, roperoDos, sala));
         when(productoRepository.findByActivoTrue()).thenReturn(List.of(
@@ -205,6 +228,10 @@ class ProductoServiceCatalogoPublicoTest {
         f.setId(id);
         f.setNombre(nombre);
         f.setActivo(true);
+        LineaModel linea = new LineaModel();
+        linea.setId(id);
+        linea.setActivo(true);
+        f.setLinea(linea);
         return f;
     }
 

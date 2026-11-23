@@ -11,6 +11,8 @@ public class PedidoVentaResponseDTO {
     private Long id;
     private String folio;
     private String estado;
+    private Long ordenProduccionId;
+    private BigDecimal porcentajeFabricacion;
     private Long cotizacionId;
     private String cotizacionFolio;
     private Long clienteId;

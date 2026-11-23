@@ -81,6 +81,15 @@ public class ProductoOperacionModel {
     @Column(length = 500)
     private String observaciones;
 
+    @Column(name = "instrucciones_tecnicas", columnDefinition = "TEXT")
+    private String instruccionesTecnicas;
+    @Column(name = "indicaciones_corte", columnDefinition = "TEXT")
+    private String indicacionesCorte;
+    @Column(name = "indicaciones_doblez", columnDefinition = "TEXT")
+    private String indicacionesDoblez;
+    @Column(name = "criterios_calidad", columnDefinition = "TEXT")
+    private String criteriosCalidad;
+
     @Column(nullable = false)
     @Builder.Default
     private Boolean activo = true;

@@ -36,6 +36,12 @@ public class SalidaInsumoModel {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "solicitud_id", length = 36, unique = true)
+    private String solicitudId;
+
+    @Column(name = "solicitud_hash", length = 64)
+    private String solicitudHash;
+
     @Column(name = "tipo_salida", nullable = false, length = 20)
     @Builder.Default
     private String tipoSalida = "DIRECTA";

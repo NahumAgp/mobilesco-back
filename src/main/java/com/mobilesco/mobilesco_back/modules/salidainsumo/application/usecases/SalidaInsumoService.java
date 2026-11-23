@@ -3,9 +3,14 @@ package com.mobilesco.mobilesco_back.modules.salidainsumo.application.usecases;
 import com.mobilesco.mobilesco_back.modules.shared.application.costos.CostoDecimal;
 
 import java.time.LocalDateTime;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Page;
@@ -65,8 +70,32 @@ public class SalidaInsumoService {
         if (dto.getDetalles() == null || dto.getDetalles().isEmpty()) {
             throw new ValidationException("La salida debe tener al menos un insumo");
         }
+        for (DetalleSalidaInsumoCreateDTO detalle : dto.getDetalles()) {
+            if (detalle == null || detalle.getInsumoId() == null || detalle.getInsumoId() <= 0
+                    || detalle.getCantidad() == null || !Double.isFinite(detalle.getCantidad())
+                    || detalle.getCantidad() <= 0) {
+                throw new ValidationException("Cada salida necesita un insumo y una cantidad mayor a cero");
+            }
+        }
+
+        String solicitudId;
+        try {
+            solicitudId = UUID.fromString(dto.getSolicitudId()).toString();
+        } catch (IllegalArgumentException | NullPointerException e) {
+            throw new ValidationException("El identificador de la solicitud no es válido");
+        }
+        String solicitudHash = huellaSolicitud(dto);
+        var salidaExistente = salidaInsumoRepository.findBySolicitudId(solicitudId);
+        if (salidaExistente.isPresent()) {
+            if (!solicitudHash.equals(salidaExistente.get().getSolicitudHash())) {
+                throw new ValidationException("El identificador de la solicitud ya se usó con otros datos");
+            }
+            return mapToResponseDTO(salidaExistente.get());
+        }
 
         SalidaInsumoModel salida = SalidaInsumoModel.builder()
+                .solicitudId(solicitudId)
+                .solicitudHash(solicitudHash)
                 .tipoSalida(tipoSalida)
                 .ordenProduccion(ordenProduccion)
                 .fechaSalida(dto.getFechaSalida() != null ? dto.getFechaSalida() : LocalDateTime.now())
@@ -79,7 +108,7 @@ public class SalidaInsumoService {
                 .detalles(new ArrayList<>())
                 .build();
 
-        salida = salidaInsumoRepository.save(salida);
+        salida = salidaInsumoRepository.saveAndFlush(salida);
 
         double cantidadTotal = 0.0;
         for (DetalleSalidaInsumoCreateDTO detalleDTO : dto.getDetalles()) {
@@ -92,6 +121,37 @@ public class SalidaInsumoService {
         salida = salidaInsumoRepository.save(salida);
 
         return mapToResponseDTO(salida);
+    }
+
+    private String huellaSolicitud(SalidaInsumoCreateDTO dto) {
+        StringBuilder datos = new StringBuilder();
+        agregarCampo(datos, dto.getTipoSalida());
+        agregarCampo(datos, dto.getOrdenProduccion());
+        agregarCampo(datos, dto.getFechaSalida() == null ? null : dto.getFechaSalida().toString());
+        agregarCampo(datos, dto.getObservaciones());
+        agregarCampo(datos, dto.getResponsable());
+        agregarCampo(datos, dto.getArea());
+        dto.getDetalles().stream()
+                .sorted(java.util.Comparator.comparing(DetalleSalidaInsumoCreateDTO::getInsumoId))
+                .forEach(detalle -> {
+                    agregarCampo(datos, detalle.getInsumoId().toString());
+                    agregarCampo(datos, detalle.getCantidad().toString());
+                    agregarCampo(datos, detalle.getObservaciones());
+                });
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(datos.toString().getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 no está disponible", e);
+        }
+    }
+
+    private void agregarCampo(StringBuilder datos, String valor) {
+        if (valor == null) {
+            datos.append("-1:");
+        } else {
+            datos.append(valor.length()).append(':').append(valor);
+        }
     }
 
     @Transactional(readOnly = true)
@@ -137,7 +197,7 @@ public class SalidaInsumoService {
 
     @Transactional
     public void eliminar(Long id) {
-        SalidaInsumoModel salida = salidaInsumoRepository.findById(id)
+        SalidaInsumoModel salida = salidaInsumoRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Salida de insumos no encontrada con id: " + id));
 
         if (salida.getOrdenProduccionModel() != null) {
@@ -229,12 +289,11 @@ public class SalidaInsumoService {
 
         DetalleSalidaInsumoModel savedDetalle = detalleSalidaInsumoRepository.save(detalle);
 
-        kardexService.registrarSalidaProduccion(
+        kardexService.registrarSalidaAlmacen(
                 insumo.getId(),
                 cantidad,
                 costoUnitario,
                 salida.getId(),
-                null,
                 dto.getObservaciones(),
                 stockAnterior,
                 stockNuevo

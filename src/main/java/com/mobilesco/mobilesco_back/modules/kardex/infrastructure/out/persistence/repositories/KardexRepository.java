@@ -3,6 +3,7 @@ package com.mobilesco.mobilesco_back.modules.kardex.infrastructure.out.persisten
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Collection;
+import java.util.Optional;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -13,6 +14,8 @@ import org.springframework.data.repository.query.Param;
 import com.mobilesco.mobilesco_back.modules.kardex.domain.models.MovimientoInsumoModel;
 
 public interface KardexRepository extends JpaRepository<MovimientoInsumoModel, Long> {
+    Optional<MovimientoInsumoModel> findByCompraIdAndInsumoIdAndRecepcionIdAndConcepto(
+            Long compraId, Long insumoId, String recepcionId, String concepto);
     
     // Historial de un insumo específico
     List<MovimientoInsumoModel> findByInsumoIdOrderByFechaDesc(Long insumoId);

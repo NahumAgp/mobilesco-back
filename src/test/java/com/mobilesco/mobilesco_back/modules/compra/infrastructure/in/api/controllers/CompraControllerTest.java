@@ -23,7 +23,7 @@ class CompraControllerTest {
     void endpointsDeGestionDeCompraEstanProtegidos() throws Exception {
         assertPreAuthorize("crear", ROLES_GESTION_COMPRAS, CompraCreateDTO.class);
         assertPreAuthorize("actualizar", ROLES_GESTION_COMPRAS, Long.class, CompraUpdateDTO.class);
-        assertPreAuthorize("recibirCompra", ROLES_GESTION_COMPRAS, Long.class);
+        assertPreAuthorize("recibirCompra", "hasAuthority('VIEW_PURCHASES') and hasAnyAuthority('ACTION_PURCHASES_RECEIVE','ACTION_WAREHOUSE_RECEIPTS_RECEIVE')", Long.class);
         assertPreAuthorize(
                 "confirmarBorrador",
                 "hasAuthority('VIEW_PURCHASES') and hasAuthority('ACTION_PURCHASES_CREATE')",

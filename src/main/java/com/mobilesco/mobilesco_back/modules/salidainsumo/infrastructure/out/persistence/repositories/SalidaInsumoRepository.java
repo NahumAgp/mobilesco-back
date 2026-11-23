@@ -1,18 +1,26 @@
 package com.mobilesco.mobilesco_back.modules.salidainsumo.infrastructure.out.persistence.repositories;
 
 import java.util.List;
+import java.util.Optional;
 
 import java.time.LocalDateTime;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.mobilesco.mobilesco_back.modules.salidainsumo.domain.models.SalidaInsumoModel;
+import jakarta.persistence.LockModeType;
 
 public interface SalidaInsumoRepository extends JpaRepository<SalidaInsumoModel, Long> {
+    Optional<SalidaInsumoModel> findBySolicitudId(String solicitudId);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM SalidaInsumoModel s WHERE s.id = :id")
+    Optional<SalidaInsumoModel> findByIdForUpdate(@Param("id") Long id);
+
     long countByActivoTrueAndFechaSalidaGreaterThanEqualAndFechaSalidaLessThan(
             LocalDateTime desde, LocalDateTime hasta);
     List<SalidaInsumoModel> findAllByOrderByFechaSalidaDesc();

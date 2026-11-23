@@ -17,6 +17,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import com.mobilesco.mobilesco_back.modules.cliente.domain.models.ClienteModel;
 import com.mobilesco.mobilesco_back.modules.cliente.infrastructure.out.persistence.repositories.ClienteRepository;
 import com.mobilesco.mobilesco_back.modules.cotizacion.domain.models.CotizacionModel;
+import com.mobilesco.mobilesco_back.modules.cotizacion.domain.models.EstadoCotizacion;
 import com.mobilesco.mobilesco_back.modules.cotizacion.infrastructure.in.api.dtos.CotizacionRequestDTO;
 import com.mobilesco.mobilesco_back.modules.cotizacion.infrastructure.out.persistence.repositories.CotizacionRepository;
 import com.mobilesco.mobilesco_back.modules.costoindirecto.domain.models.CifTarifaVersionModel;
@@ -60,15 +61,78 @@ class CotizacionServiceTest {
         }).when(cotizacionRepository).saveAndFlush(any(CotizacionModel.class));
         when(cotizacionRepository.save(any(CotizacionModel.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        var respuesta = service.crear(solicitud());
+        CotizacionRequestDTO dto = solicitud();
+        dto.setFlete(new BigDecimal("10.00"));
+        dto.setUnidadesFlete(3);
+        var respuesta = service.crear(dto);
 
         assertEquals("COT-" + java.time.LocalDate.now().getYear() + "-00012", respuesta.getFolio());
         assertEquals(new BigDecimal("307.70"), respuesta.getSubtotalVenta());
-        assertEquals(new BigDecimal("356.93"), respuesta.getTotal());
+        assertEquals(new BigDecimal("30.00"), respuesta.getFlete());
+        assertEquals(3, respuesta.getUnidadesFlete());
+        assertEquals(new BigDecimal("337.70"), respuesta.getSubtotalConFlete());
+        assertEquals(new BigDecimal("391.73"), respuesta.getTotal());
         assertEquals(1, respuesta.getDetalles().size());
         assertEquals(5L, respuesta.getDetalles().get(0).getCifTarifaVersionId());
         assertEquals(new BigDecimal("10.00"), respuesta.getDetalles().get(0).getCostoCif());
         verify(cotizacionRepository).saveAndFlush(any(CotizacionModel.class));
+    }
+
+    @Test
+    void rechazaCeroUnidadesDeFlete() {
+        CotizacionRequestDTO dto = solicitud();
+        dto.setClienteId(null);
+        dto.setUnidadesFlete(0);
+
+        ValidationException error = assertThrows(ValidationException.class, () -> service.crear(dto));
+
+        assertTrue(error.getMessage().contains("unidades de flete"));
+        verifyNoInteractions(cotizacionRepository);
+    }
+
+    @Test
+    void rechazaVigenciaNulaAntesDeCalcularVencimiento() {
+        CotizacionRequestDTO dto = solicitud();
+        dto.setClienteId(null);
+        dto.setVigenciaDias(null);
+
+        ValidationException error = assertThrows(ValidationException.class, () -> service.crear(dto));
+
+        assertTrue(error.getMessage().contains("vigencia"));
+        verifyNoInteractions(cotizacionRepository);
+    }
+
+    @Test
+    void impideCrearCotizacionYaAceptada() {
+        CotizacionRequestDTO dto = solicitud();
+        dto.setEstado(EstadoCotizacion.ACEPTADA);
+
+        assertThrows(ValidationException.class, () -> service.crear(dto));
+
+        verifyNoInteractions(cotizacionRepository);
+    }
+
+    @Test
+    void impideEditarCotizacionAceptadaOCambiarEstadoDesdeEdicion() {
+        var aceptada = CotizacionModel.builder().id(30L)
+                .estado(EstadoCotizacion.ACEPTADA).build();
+        var pendiente = CotizacionModel.builder().id(31L)
+                .estado(EstadoCotizacion.PENDIENTE).build();
+        when(cotizacionRepository.findByIdForUpdate(30L)).thenReturn(Optional.of(aceptada));
+        when(cotizacionRepository.findByIdForUpdate(31L)).thenReturn(Optional.of(pendiente));
+
+        assertThrows(ValidationException.class, () -> service.actualizar(30L, solicitud()));
+        CotizacionRequestDTO dto = solicitud();
+        dto.setEstado(EstadoCotizacion.COMPLETADA);
+        assertThrows(ValidationException.class, () -> service.actualizar(31L, dto));
+
+        verify(cotizacionRepository, never()).save(any());
+    }
+
+    @Test
+    void completarSoloEsPosibleAlConvertirEnPedidoUOrden() {
+        assertThrows(ValidationException.class, () -> service.cambiarEstado(30L, EstadoCotizacion.COMPLETADA));
+        verifyNoInteractions(cotizacionRepository);
     }
 
     @Test

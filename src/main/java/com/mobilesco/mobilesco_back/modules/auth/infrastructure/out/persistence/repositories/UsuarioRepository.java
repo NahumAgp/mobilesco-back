@@ -1,6 +1,7 @@
 package com.mobilesco.mobilesco_back.modules.auth.infrastructure.out.persistence.repositories;
 
 import java.util.Optional;
+import java.util.List;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -32,6 +33,9 @@ public interface UsuarioRepository extends JpaRepository<UsuarioModel, Long> {
     java.util.List<UsuarioModel> findAll();
 
     Optional<UsuarioModel> findByEmpleado(EmpleadoModel empleado);
+
+    @Query("select u from UsuarioModel u join u.empleado e where e.areaTrabajo.id=:areaId and u.enabled=true and u.locked=false")
+    List<UsuarioModel> findActivosPorArea(@Param("areaId") Long areaId);
 
     @EntityGraph(attributePaths = {"roles", "roles.permisos", "permisos"})
     @Query("select u from UsuarioModel u where u.id = :id")

@@ -2,7 +2,6 @@ package com.mobilesco.mobilesco_back.modules.compra.application.usecases;
 
 import com.mobilesco.mobilesco_back.modules.compra.infrastructure.in.api.dtos.DetalleCompraCreateDTO;
 import com.mobilesco.mobilesco_back.modules.compra.infrastructure.in.api.dtos.DetalleCompraResponseDTO;
-import com.mobilesco.mobilesco_back.modules.compra.infrastructure.in.api.dtos.DetalleCompraUpdateDTO;
 import com.mobilesco.mobilesco_back.modules.compra.domain.models.CompraModel;
 import com.mobilesco.mobilesco_back.modules.compra.domain.models.DetalleCompraModel;
 import com.mobilesco.mobilesco_back.modules.insumo.domain.models.InsumoModel;
@@ -50,6 +49,10 @@ public class DetalleCompraService {
         
         CompraModel compra = compraRepository.findById(compraId)
                 .orElseThrow(() -> new ResourceNotFoundException("Compra no encontrada con id: " + compraId));
+        if (!Set.of("BORRADOR", "PENDIENTE").contains(compra.getEstado())
+                || !Boolean.TRUE.equals(compra.getActivo())) {
+            throw new ValidationException("Solo se pueden agregar partidas a una compra activa sin recepciones");
+        }
         
         InsumoModel insumo = insumoRepository.findById(dto.getInsumoId())
                 .orElseThrow(() -> new ResourceNotFoundException("Insumo no encontrado con id: " + dto.getInsumoId()));
@@ -58,27 +61,16 @@ public class DetalleCompraService {
         UnidadMedidaModel unidadCompra = unidadMedidaRepository.findById(dto.getUnidadCompraId())
                 .orElseThrow(() -> new ResourceNotFoundException("Unidad de compra no encontrada con id: " + dto.getUnidadCompraId()));
         
-        // Validar factor de conversión
-        if (dto.getFactorConversion() <= 0) {
-            throw new ValidationException("El factor de conversión debe ser mayor a 0");
+        validarDetalleSolicitado(dto);
+        double subtotalSinRedondear = dto.getCantidad() * dto.getPrecioUnitario();
+        if (!Double.isFinite(subtotalSinRedondear) || subtotalSinRedondear <= 0) {
+            throw new ValidationException("El subtotal del detalle debe ser mayor a cero");
         }
-        
-        // Calcular subtotal si no viene
-        Double subtotal = dto.getSubtotal();
-        if (subtotal == null) {
-            subtotal = dto.getCantidad() * dto.getPrecioUnitario();
-        }
+        double subtotal = redondear(subtotalSinRedondear);
         
         // Una compra nueva todavia no actualiza stock; la recepcion se registra desde Entradas.
-        Double cantidadRecibida = dto.getCantidadRecibida() != null ? 
-                                   dto.getCantidadRecibida() : 0.0;
-
-        if (cantidadRecibida < 0) {
-            throw new ValidationException("La cantidad recibida no puede ser negativa");
-        }
-
-        if (cantidadRecibida > dto.getCantidad()) {
-            throw new ValidationException("La cantidad recibida no puede ser mayor a la cantidad comprada");
+        if (dto.getCantidadRecibida() != null && dto.getCantidadRecibida() != 0.0) {
+            throw new ValidationException("La recepción debe registrarse desde Entradas");
         }
         
         DetalleCompraModel detalle = DetalleCompraModel.builder()
@@ -88,7 +80,7 @@ public class DetalleCompraService {
                 .cantidad(dto.getCantidad())
                 .factorConversion(dto.getFactorConversion())
                 .precioUnitario(dto.getPrecioUnitario())
-                .cantidadRecibida(cantidadRecibida)
+                .cantidadRecibida(0.0)
                 .subtotal(subtotal)
                 .observaciones(dto.getObservaciones())
                 .build();
@@ -107,8 +99,12 @@ public class DetalleCompraService {
     @Transactional
     public double reemplazarDetallesEditables(Long compraId, List<DetalleCompraCreateDTO> dtos) {
         CompraModel compra = obtenerCompraEditable(compraId);
+        Set<Long> insumosSolicitados = new HashSet<>();
         for (DetalleCompraCreateDTO dto : dtos) {
             validarDetalleSolicitado(dto);
+            if (!insumosSolicitados.add(dto.getInsumoId())) {
+                throw new ValidationException("Un insumo no puede repetirse en la misma compra");
+            }
         }
 
         List<DetalleCompraModel> anteriores = detalleCompraRepository.findByCompraId(compraId);
@@ -191,64 +187,6 @@ public class DetalleCompraService {
     }
 
     /**
-     * ACTUALIZAR un detalle de compra
-     */
-    @Transactional
-    public DetalleCompraResponseDTO actualizar(Long id, DetalleCompraUpdateDTO dto) {
-        log.info("Actualizando detalle ID: {}", id);
-        
-        DetalleCompraModel detalle = detalleCompraRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Detalle no encontrado con id: " + id));
-
-        if ("BORRADOR".equals(detalle.getCompra().getEstado())
-                && dto.getCantidadRecibida() != null
-                && Math.abs(dto.getCantidadRecibida()) > 0.000001) {
-            throw new ValidationException("Un borrador no puede registrar cantidades recibidas");
-        }
-        
-        if (dto.getUnidadCompraId() != null) {
-            UnidadMedidaModel unidadCompra = unidadMedidaRepository.findById(dto.getUnidadCompraId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Unidad de compra no encontrada"));
-            detalle.setUnidadCompra(unidadCompra);
-        }
-        
-        if (dto.getCantidad() != null) {
-            detalle.setCantidad(dto.getCantidad());
-        }
-        
-        if (dto.getFactorConversion() != null) {
-            if (dto.getFactorConversion() <= 0) {
-                throw new ValidationException("El factor de conversión debe ser mayor a 0");
-            }
-            detalle.setFactorConversion(dto.getFactorConversion());
-        }
-        
-        if (dto.getPrecioUnitario() != null) {
-            detalle.setPrecioUnitario(dto.getPrecioUnitario());
-        }
-        
-        if (dto.getCantidadRecibida() != null) {
-            detalle.setCantidadRecibida(dto.getCantidadRecibida());
-        }
-        
-        if (dto.getSubtotal() != null) {
-            detalle.setSubtotal(dto.getSubtotal());
-        } else if (dto.getCantidad() != null || dto.getPrecioUnitario() != null) {
-            // Recalcular subtotal si cambiaron cantidad o precio
-            Double cant = dto.getCantidad() != null ? dto.getCantidad() : detalle.getCantidad();
-            Double precio = dto.getPrecioUnitario() != null ? dto.getPrecioUnitario() : detalle.getPrecioUnitario();
-            detalle.setSubtotal(cant * precio);
-        }
-        
-        if (dto.getObservaciones() != null) {
-            detalle.setObservaciones(dto.getObservaciones());
-        }
-        
-        DetalleCompraModel updated = detalleCompraRepository.save(detalle);
-        return mapToResponseDTO(updated);
-    }
-
-    /**
      * OBTENER detalle por ID
      */
     @Transactional(readOnly = true)
@@ -305,17 +243,42 @@ public class DetalleCompraService {
             throw new ValidationException("El identificador de recepción no es válido");
         }
         
-        DetalleCompraModel detalle = detalleCompraRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Detalle no encontrado con id: " + id));
-
-        if ("BORRADOR".equals(detalle.getCompra().getEstado())) {
-            throw new ValidationException("Debe confirmar el borrador antes de recibir la compra");
-        }
-        
-        if (cantidadRecibida == null || cantidadRecibida <= 0) {
+        if (cantidadRecibida == null || !Double.isFinite(cantidadRecibida) || cantidadRecibida <= 0) {
             throw new ValidationException("La cantidad recibida debe ser mayor a 0");
         }
 
+        Long compraId = detalleCompraRepository.findCompraIdByDetalleId(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Detalle no encontrado con id: " + id));
+        compraRepository.findByIdForUpdate(compraId)
+                .orElseThrow(() -> new ResourceNotFoundException("Compra no encontrada con id: " + compraId));
+        DetalleCompraModel detalle = detalleCompraRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Detalle no encontrado con id: " + id));
+
+        if (recepcionId != null && !recepcionId.isBlank()) {
+            var movimientoPrevio = kardexService.buscarEntradaCompraPorRecepcion(
+                    compraId, detalle.getInsumo().getId(), visitaId);
+            if (movimientoPrevio.isPresent()) {
+                double cantidadConsumoSolicitada = cantidadRecibida * detalle.getFactorConversion();
+                if (!Double.isFinite(cantidadConsumoSolicitada)
+                        || Math.abs(movimientoPrevio.get().getCantidad() - cantidadConsumoSolicitada) > 0.000001) {
+                    throw new ValidationException("El identificador de recepción ya se usó con otra cantidad");
+                }
+                return mapToResponseDTO(detalle);
+            }
+        }
+
+        if (!Set.of("PENDIENTE", "RECIBIDA_PARCIAL").contains(detalle.getCompra().getEstado())) {
+            throw new ValidationException("La compra debe estar pendiente antes de recibirla");
+        }
+
+        if (detalle.getCantidad() == null || !Double.isFinite(detalle.getCantidad()) || detalle.getCantidad() <= 0
+                || detalle.getFactorConversion() == null || !Double.isFinite(detalle.getFactorConversion())
+                || detalle.getFactorConversion() <= 0
+                || (detalle.getCantidadRecibida() != null
+                    && (!Double.isFinite(detalle.getCantidadRecibida()) || detalle.getCantidadRecibida() < 0
+                        || detalle.getCantidadRecibida() > detalle.getCantidad()))) {
+            throw new ValidationException("La partida de compra tiene cantidades o factor inválidos");
+        }
         double cantidadPendiente = detalle.getCantidadPendiente();
         if (cantidadRecibida > cantidadPendiente) {
             throw new ValidationException("La cantidad recibida no puede ser mayor a la cantidad comprada");
@@ -325,9 +288,13 @@ public class DetalleCompraService {
         double nuevaCantidadRecibida = cantidadRecibidaAnterior + cantidadRecibida;
         double cantidadConsumoDelta = cantidadRecibida * detalle.getFactorConversion();
 
-        InsumoModel insumo = detalle.getInsumo();
+        InsumoModel insumo = insumoRepository.findByIdForUpdate(detalle.getInsumo().getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Insumo no encontrado con id: " + detalle.getInsumo().getId()));
         double stockAnterior = insumo.getStockActual() != null ? insumo.getStockActual() : 0.0;
         double stockNuevo = stockAnterior + cantidadConsumoDelta;
+        if (!Double.isFinite(stockAnterior) || !Double.isFinite(stockNuevo)) {
+            throw new ValidationException("El stock calculado para la recepción no es válido");
+        }
 
         insumo.setStockActual(stockNuevo);
         insumo.invalidarRevisionSiCompraDifiere(detalle.getCostoPorUnidadConsumo());
@@ -466,25 +433,6 @@ public class DetalleCompraService {
 
     private double redondear(double valor) {
         return Math.round(valor * 100.0) / 100.0;
-    }
-
-    /**
-     * ELIMINAR un detalle (solo si la compra no está recibida)
-     */
-    @Transactional
-    public void eliminar(Long id) {
-        log.info("Eliminando detalle ID: {}", id);
-        
-        DetalleCompraModel detalle = detalleCompraRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Detalle no encontrado con id: " + id));
-        
-        // Validar que la compra no esté recibida
-        if ("RECIBIDA".equals(detalle.getCompra().getEstado()) || "RECIBIDA_PARCIAL".equals(detalle.getCompra().getEstado())) {
-            throw new ValidationException("No se puede eliminar un detalle de una compra ya recibida");
-        }
-        
-        detalleCompraRepository.delete(detalle);
-        log.info("Detalle eliminado correctamente");
     }
 
     /**

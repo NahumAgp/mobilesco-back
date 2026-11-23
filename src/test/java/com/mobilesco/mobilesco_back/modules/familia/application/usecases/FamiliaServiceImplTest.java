@@ -103,6 +103,26 @@ class FamiliaServiceImplTest {
         verify(familiaRepository, never()).save(any(FamiliaModel.class));
     }
 
+    @Test
+    void catalogoPublicoExcluyeFamiliasDeLineasInactivas() {
+        LineaModel escolar = linea(10L, "ESC", "Escolar");
+        LineaModel oficina = linea(20L, "OFI", "Oficina");
+        oficina.setActivo(false);
+        FamiliaModel sillasEscolares = new FamiliaModel();
+        sillasEscolares.setId(1L);
+        sillasEscolares.setNombre("Sillas");
+        sillasEscolares.setActivo(true);
+        sillasEscolares.setLinea(escolar);
+        FamiliaModel sillasOficina = new FamiliaModel();
+        sillasOficina.setId(2L);
+        sillasOficina.setNombre("Sillas");
+        sillasOficina.setActivo(true);
+        sillasOficina.setLinea(oficina);
+        when(familiaRepository.findByActivo(true)).thenReturn(List.of(sillasEscolares, sillasOficina));
+
+        assertEquals(List.of(1L), familiaService.obtenerActivos().stream().map(FamiliaResponseDTO::getId).toList());
+    }
+
     private LineaModel linea(Long id, String codigo, String nombre) {
         LineaModel linea = new LineaModel();
         linea.setId(id);

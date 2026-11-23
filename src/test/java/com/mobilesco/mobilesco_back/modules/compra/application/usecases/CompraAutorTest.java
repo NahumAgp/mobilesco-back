@@ -60,9 +60,11 @@ class CompraAutorTest {
         dto.setProveedorId(2L);
         dto.setFechaCompra(LocalDate.of(2026, 11, 9));
         dto.setMetodoPago("CONTADO");
-        dto.setSubtotal(10.0);
-        dto.setTotal(10.0);
-        dto.setDetalles(List.of(new DetalleCompraCreateDTO()));
+        dto.setSubtotal(999.0);
+        dto.setTotal(999.0);
+        DetalleCompraCreateDTO partida = new DetalleCompraCreateDTO();
+        partida.setInsumoId(8L);
+        dto.setDetalles(List.of(partida));
         dto.setComprobanteId("comprobante-1");
 
         SecurityContextHolder.getContext().setAuthentication(
@@ -71,6 +73,8 @@ class CompraAutorTest {
             var respuesta = service.crear(dto);
             assertEquals("comprador@example.com", respuesta.getRealizadoPor());
             assertEquals("Ana López", respuesta.getRealizadoPorNombre());
+            assertEquals(10.0, respuesta.getSubtotal());
+            assertEquals(10.0, respuesta.getTotal());
         } finally {
             SecurityContextHolder.clearContext();
         }

@@ -8,11 +8,17 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.repository.query.Param;
+import jakarta.persistence.LockModeType;
 
 import com.mobilesco.mobilesco_back.modules.empleado.domain.models.EmpleadoModel;
 
 public interface EmpleadoRepository extends JpaRepository<EmpleadoModel, Long> {
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT e FROM EmpleadoModel e WHERE e.id = :id")
+    Optional<EmpleadoModel> findByIdForUpdate(@Param("id") Long id);
 
     @Override
     @EntityGraph(attributePaths = "areaTrabajo")

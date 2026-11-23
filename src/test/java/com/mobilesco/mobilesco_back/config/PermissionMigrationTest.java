@@ -83,9 +83,10 @@ class PermissionMigrationTest {
         }
 
         int assignmentsBefore = countAssignments(url);
+        String versionBefore = flyway.info().current().getVersion().getVersion();
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(countAssignments(url)).isEqualTo(assignmentsBefore);
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("26");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo(versionBefore);
     }
 
     private void seedLegacyAccess(Connection connection) throws Exception {

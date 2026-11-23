@@ -88,11 +88,26 @@ class CompraServiceBorradorTest {
     @Test
     void borradorNoPermiteRecepcionNiMovimientoDeStock() {
         CompraModel borrador = borradorCredito();
-        when(compraRepository.findById(50L)).thenReturn(Optional.of(borrador));
+        when(compraRepository.findByIdForUpdate(50L)).thenReturn(Optional.of(borrador));
 
         assertThrows(ValidationException.class, () -> service.recibirCompra(50L));
 
         verify(detalleCompraRepository, never()).findByCompraId(50L);
+        verify(insumoRepository, never()).save(any(InsumoModel.class));
+        verify(kardexService, never()).registrarEntradaCompra(
+                any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void cerrarEntradaRecibidaDosVecesNoMueveStock() {
+        CompraModel recibida = borradorCredito();
+        recibida.setEstado("RECIBIDA");
+        when(compraRepository.findByIdForUpdate(50L)).thenReturn(Optional.of(recibida));
+        when(detalleCompraRepository.findByCompraId(50L)).thenReturn(List.of());
+
+        assertEquals("RECIBIDA", service.recibirCompra(50L).getEstado());
+        assertEquals("RECIBIDA", service.recibirCompra(50L).getEstado());
+
         verify(insumoRepository, never()).save(any(InsumoModel.class));
         verify(kardexService, never()).registrarEntradaCompra(
                 any(), any(), any(), any(), any(), any(), any(), any());

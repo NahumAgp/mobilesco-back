@@ -2,6 +2,7 @@ package com.mobilesco.mobilesco_back.modules.compra.infrastructure.out.persisten
 
 import java.util.List;
 import java.util.Collection;
+import java.util.Optional;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -11,6 +12,9 @@ import org.springframework.data.repository.query.Param;
 import com.mobilesco.mobilesco_back.modules.compra.domain.models.DetalleCompraModel;
 
 public interface DetalleCompraRepository extends JpaRepository<DetalleCompraModel, Long> {
+    @Query("SELECT d.compra.id FROM DetalleCompraModel d WHERE d.id = :id")
+    Optional<Long> findCompraIdByDetalleId(@Param("id") Long id);
+
     
     List<DetalleCompraModel> findByCompraId(Long compraId);
     

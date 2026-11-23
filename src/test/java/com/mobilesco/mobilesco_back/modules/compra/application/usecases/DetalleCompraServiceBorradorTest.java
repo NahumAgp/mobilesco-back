@@ -103,6 +103,40 @@ class DetalleCompraServiceBorradorTest {
     }
 
     @Test
+    void creaDetalleConSubtotalCalculadoEnServidor() {
+        CompraModel compra = borrador(10L);
+        UnidadMedidaModel pieza = unidad(20L, "Pieza", "pz");
+        InsumoModel insumo = insumo(3L, "Tornillo", pieza);
+        DetalleCompraCreateDTO dto = detalleDto(3L, 20L, 2.5, 4.0, 1.0);
+        dto.setSubtotal(999.0);
+        when(compraRepository.findById(10L)).thenReturn(Optional.of(compra));
+        when(insumoRepository.findById(3L)).thenReturn(Optional.of(insumo));
+        when(unidadMedidaRepository.findById(20L)).thenReturn(Optional.of(pieza));
+        when(detalleRepository.save(any(DetalleCompraModel.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        var respuesta = service.crear(10L, dto);
+
+        assertEquals(10.0, respuesta.getSubtotal());
+        ArgumentCaptor<DetalleCompraModel> captor = ArgumentCaptor.forClass(DetalleCompraModel.class);
+        verify(detalleRepository).save(captor.capture());
+        assertEquals(10.0, captor.getValue().getSubtotal());
+        assertEquals(0.0, captor.getValue().getCantidadRecibida());
+    }
+
+    @Test
+    void rechazaDosPartidasDelMismoInsumoAntesDeReemplazar() {
+        when(compraRepository.findById(10L)).thenReturn(Optional.of(borrador(10L)));
+        DetalleCompraCreateDTO primera = detalleDto(3L, 20L, 2.0, 4.0, 1.0);
+        DetalleCompraCreateDTO segunda = detalleDto(3L, 20L, 1.0, 5.0, 1.0);
+
+        assertThrows(ValidationException.class,
+                () -> service.reemplazarDetallesEditables(10L, List.of(primera, segunda)));
+
+        verify(detalleRepository, never()).deleteAll(any());
+        verify(detalleRepository, never()).saveAll(any());
+    }
+
+    @Test
     void dtoInvalidoNoBorraLosDetallesAnteriores() {
         when(compraRepository.findById(10L)).thenReturn(Optional.of(borrador(10L)));
         DetalleCompraCreateDTO invalido = detalleDto(3L, 20L, 0.0, 4.0, 1.0);
@@ -203,6 +237,8 @@ class DetalleCompraServiceBorradorTest {
                 .cantidadRecibida(0.0)
                 .factorConversion(1.0)
                 .build();
+        when(detalleRepository.findCompraIdByDetalleId(20L)).thenReturn(Optional.of(10L));
+        when(compraRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(borrador));
         when(detalleRepository.findById(20L)).thenReturn(Optional.of(detalle));
 
         assertThrows(

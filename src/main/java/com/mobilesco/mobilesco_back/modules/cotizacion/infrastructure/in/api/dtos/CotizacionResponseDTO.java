@@ -24,6 +24,7 @@ public class CotizacionResponseDTO {
     private BigDecimal margenPorcentaje;
     private BigDecimal descuentoPorcentaje;
     private BigDecimal flete;
+    private Integer unidadesFlete;
     private BigDecimal ivaPorcentaje;
     private BigDecimal subtotalCostos;
     private BigDecimal subtotalVenta;

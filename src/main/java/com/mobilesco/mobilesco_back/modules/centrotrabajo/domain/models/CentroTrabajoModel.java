@@ -4,12 +4,15 @@ import com.mobilesco.mobilesco_back.modules.shared.infrastructure.persistence.Co
 import jakarta.persistence.Convert;
 
 import java.time.LocalDateTime;
+import com.mobilesco.mobilesco_back.modules.areatrabajo.domain.models.AreaTrabajoModel;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
@@ -46,6 +49,10 @@ public class CentroTrabajoModel {
 
     @Column(name = "descripcion", length = 255)
     private String descripcion;
+
+    @ManyToOne
+    @JoinColumn(name = "area_trabajo_id")
+    private AreaTrabajoModel areaTrabajo;
 
     @Convert(converter = CostoDecimalConverter.class)
     @Column(name = "costo_hora", nullable = false, precision = 18, scale = 6)

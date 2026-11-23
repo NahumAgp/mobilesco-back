@@ -40,6 +40,7 @@ public class MovimientoInsumoResponseDTO {
     private Long proveedorId;
     private String proveedorNombre;
     private Long produccionId;
+    private Long salidaInsumoId;
     private Long ajusteId;
     
     private LocalDateTime fechaRegistro;

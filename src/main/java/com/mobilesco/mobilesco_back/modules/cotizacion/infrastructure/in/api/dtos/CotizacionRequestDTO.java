@@ -13,6 +13,7 @@ import lombok.Data;
 public class CotizacionRequestDTO {
     private Long clienteId;
     private EstadoCotizacion estado = EstadoCotizacion.PENDIENTE;
+    @NotNull
     @Min(1)
     @Max(365)
     private Integer vigenciaDias = 15;
@@ -24,6 +25,9 @@ public class CotizacionRequestDTO {
     private BigDecimal descuentoPorcentaje = BigDecimal.ZERO;
     @DecimalMin("0.00")
     private BigDecimal flete = BigDecimal.ZERO;
+    @NotNull
+    @Min(1)
+    private Integer unidadesFlete = 1;
     @DecimalMin("0.00")
     @DecimalMax("100.00")
     private BigDecimal ivaPorcentaje = new BigDecimal("16");

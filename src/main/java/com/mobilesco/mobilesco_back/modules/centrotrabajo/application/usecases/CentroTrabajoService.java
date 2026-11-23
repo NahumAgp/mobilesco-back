@@ -15,6 +15,8 @@ import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.Resour
 import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.ValidationException;
 import com.mobilesco.mobilesco_back.modules.centrotrabajo.domain.models.CentroTrabajoModel;
 import com.mobilesco.mobilesco_back.modules.centrotrabajo.infrastructure.out.persistence.repositories.CentroTrabajoRepository;
+import com.mobilesco.mobilesco_back.modules.areatrabajo.domain.models.AreaTrabajoModel;
+import com.mobilesco.mobilesco_back.modules.areatrabajo.infrastructure.out.persistence.repositories.AreaTrabajoRepository;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -25,6 +27,7 @@ import lombok.extern.slf4j.Slf4j;
 public class CentroTrabajoService {
 
     private final CentroTrabajoRepository centroTrabajoRepository;
+    private final AreaTrabajoRepository areaTrabajoRepository;
 
     @Transactional
     public CentroTrabajoResponseDTO crear(CentroTrabajoCreateDTO dto) {
@@ -43,6 +46,7 @@ public class CentroTrabajoService {
                 .codigo(dto.getCodigo())
                 .nombre(dto.getNombre())
                 .descripcion(dto.getDescripcion())
+                .areaTrabajo(resolverArea(dto.getAreaTrabajoId()))
                 .costoHora(costoHora)
                 .costoMinuto(costoMinuto)
                 .capacidadDiaria(dto.getCapacidadDiaria())
@@ -75,6 +79,7 @@ public class CentroTrabajoService {
         centro.setCodigo(dto.getCodigo());
         centro.setNombre(dto.getNombre());
         centro.setDescripcion(dto.getDescripcion());
+        centro.setAreaTrabajo(resolverArea(dto.getAreaTrabajoId()));
         
         if (dto.getCostoHora() != null || dto.getCostoMinuto() != null) {
             centro.setCostoHora(resolverCostoHora(dto.getCostoHora(), dto.getCostoMinuto(), centro.getCostoHora()));
@@ -174,6 +179,8 @@ public class CentroTrabajoService {
                 .codigo(centro.getCodigo())
                 .nombre(centro.getNombre())
                 .descripcion(centro.getDescripcion())
+                .areaTrabajoId(centro.getAreaTrabajo() == null ? null : centro.getAreaTrabajo().getId())
+                .areaTrabajoNombre(centro.getAreaTrabajo() == null ? null : centro.getAreaTrabajo().getNombre())
                 .costoHora(centro.getCostoHora())
                 .costoMinuto(centro.getCostoMinuto())
                 .capacidadDiaria(centro.getCapacidadDiaria())
@@ -184,6 +191,14 @@ public class CentroTrabajoService {
                 .fechaRegistro(centro.getFechaRegistro())
                 .fechaActualizacion(centro.getFechaActualizacion())
                 .build();
+    }
+
+    private AreaTrabajoModel resolverArea(Long id) {
+        if (id == null) return null;
+        AreaTrabajoModel area = areaTrabajoRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Área de trabajo no encontrada"));
+        if (!Boolean.TRUE.equals(area.getActivo())) throw new ValidationException("El área de trabajo está inactiva");
+        return area;
     }
 
     private Double resolverCostoHora(Double costoHora, Double costoMinuto, Double actual) {

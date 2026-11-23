@@ -1,15 +1,11 @@
 package com.mobilesco.mobilesco_back.modules.compra.infrastructure.in.api.controllers;
 
 import com.mobilesco.mobilesco_back.config.ApiPaths;
-import com.mobilesco.mobilesco_back.modules.compra.infrastructure.in.api.dtos.DetalleCompraCreateDTO;
 import com.mobilesco.mobilesco_back.modules.compra.infrastructure.in.api.dtos.DetalleCompraResponseDTO;
-import com.mobilesco.mobilesco_back.modules.compra.infrastructure.in.api.dtos.DetalleCompraUpdateDTO;
 import com.mobilesco.mobilesco_back.modules.compra.application.usecases.DetalleCompraService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -23,27 +19,9 @@ import java.util.List;
 public class DetalleCompraController {
 
     private static final String PERMISO_VER_COMPRAS = "hasAuthority('VIEW_PURCHASES')";
-    private static final String ROLES_GESTION_COMPRAS = "hasAuthority('VIEW_PURCHASES') and hasAuthority('ACTION_PURCHASES_EDIT')";
+    private static final String PERMISO_RECIBIR_COMPRAS = "hasAuthority('VIEW_PURCHASES') and hasAnyAuthority('ACTION_PURCHASES_RECEIVE','ACTION_WAREHOUSE_RECEIPTS_RECEIVE')";
 
     private final DetalleCompraService detalleCompraService;
-
-    @Operation(summary = "Crear detalle para una compra")
-    @PostMapping("/compra/{compraId}")
-    @PreAuthorize(ROLES_GESTION_COMPRAS)
-    public ResponseEntity<DetalleCompraResponseDTO> crear(
-            @PathVariable Long compraId,
-            @Valid @RequestBody DetalleCompraCreateDTO dto) {
-        return new ResponseEntity<>(detalleCompraService.crear(compraId, dto), HttpStatus.CREATED);
-    }
-
-    @Operation(summary = "Actualizar detalle")
-    @PutMapping("/{id}")
-    @PreAuthorize(ROLES_GESTION_COMPRAS)
-    public ResponseEntity<DetalleCompraResponseDTO> actualizar(
-            @PathVariable Long id,
-            @Valid @RequestBody DetalleCompraUpdateDTO dto) {
-        return ResponseEntity.ok(detalleCompraService.actualizar(id, dto));
-    }
 
     @Operation(summary = "Obtener detalle por ID")
     @GetMapping("/{id}")
@@ -68,7 +46,7 @@ public class DetalleCompraController {
 
     @Operation(summary = "Registrar recepción parcial")
     @PatchMapping("/{id}/recibir")
-    @PreAuthorize(ROLES_GESTION_COMPRAS)
+    @PreAuthorize(PERMISO_RECIBIR_COMPRAS)
     public ResponseEntity<DetalleCompraResponseDTO> recibirParcial(
             @PathVariable Long id,
             @RequestParam Double cantidadRecibida,
@@ -80,11 +58,4 @@ public class DetalleCompraController {
                 id, cantidadRecibida, entregadoPor, motivoNoRecepcion, recibidoPor, recepcionId));
     }
 
-    @Operation(summary = "Eliminar detalle")
-    @DeleteMapping("/{id}")
-    @PreAuthorize(ROLES_GESTION_COMPRAS)
-    public ResponseEntity<Void> eliminar(@PathVariable Long id) {
-        detalleCompraService.eliminar(id);
-        return ResponseEntity.noContent().build();
-    }
 }

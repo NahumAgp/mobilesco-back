@@ -80,6 +80,34 @@ class PermissionEnforcementFilterTest {
         assertEquals(200, ejecutar("PUT", "/api/v1/insumos/conjuntos/7").getStatus());
     }
 
+    @Test
+    void recibirComprasExigeAccionDeRecepcionSinPermisoDeEdicion() throws Exception {
+        for (String path : List.of("/api/v1/compras/7/recibir", "/api/v1/detalles-compra/8/recibir")) {
+            String method = path.contains("detalles-compra") ? "PATCH" : "POST";
+            autenticar("VIEW_PURCHASES", "ACTION_PURCHASES_EDIT");
+            assertEquals(403, ejecutar(method, path).getStatus());
+
+            autenticar("VIEW_PURCHASES", "ACTION_PURCHASES_RECEIVE");
+            assertEquals(200, ejecutar(method, path).getStatus());
+
+            autenticar("VIEW_PURCHASES", "ACTION_WAREHOUSE_RECEIPTS_RECEIVE");
+            assertEquals(200, ejecutar(method, path).getStatus());
+
+            autenticar("ACTION_PURCHASES_RECEIVE");
+            assertEquals(403, ejecutar(method, path).getStatus());
+        }
+    }
+
+    @Test
+    void rhNoHeredaPermisosDeEmpleadosNiUsuarios() throws Exception {
+        autenticar("VIEW_EMPLOYEES", "VIEW_USERS");
+        assertEquals(403, ejecutar("GET", "/api/v1/rh/resumen").getStatus());
+
+        autenticar("VIEW_HR");
+        assertEquals(200, ejecutar("GET", "/api/v1/rh/resumen").getStatus());
+        assertEquals(403, ejecutar("GET", "/api/v1/empleados").getStatus());
+    }
+
     private void autenticar(String... authorities) {
         var granted = List.of(authorities).stream().map(SimpleGrantedAuthority::new).toList();
         SecurityContextHolder.getContext().setAuthentication(

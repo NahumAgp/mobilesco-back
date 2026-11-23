@@ -55,6 +55,9 @@ public class CotizacionModel {
     @Column(nullable = false, precision = 14, scale = 2)
     private BigDecimal flete;
 
+    @Column(name = "unidades_flete", nullable = false)
+    private Integer unidadesFlete;
+
     @Column(name = "iva_porcentaje", nullable = false, precision = 7, scale = 2)
     private BigDecimal ivaPorcentaje;
 

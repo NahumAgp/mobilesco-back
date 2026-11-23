@@ -8,6 +8,9 @@ import java.time.LocalDate;
 import java.util.Optional;
 
 public interface OrdenProduccionRepository extends JpaRepository<OrdenProduccionModel,Long> {
+    @Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from OrdenProduccionModel o where o.id = :id")
+    Optional<OrdenProduccionModel> findByIdForUpdate(@Param("id") Long id);
     boolean existsByCotizacionId(Long cotizacionId);
     boolean existsByPedidoVentaIdAndEstadoNot(Long pedidoVentaId, EstadoOrdenProduccion estado);
     Optional<OrdenProduccionModel> findFirstByPedidoVentaIdAndEstadoNotOrderByIdDesc(

@@ -6,6 +6,9 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.Comparator;
 import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Page;
@@ -93,6 +96,15 @@ public class CompraService {
         if (dto.getDetalles() == null || dto.getDetalles().isEmpty()) {
             throw new ValidationException("La compra debe tener al menos un detalle");
         }
+        Set<Long> insumos = new HashSet<>();
+        for (DetalleCompraCreateDTO detalle : dto.getDetalles()) {
+            if (detalle == null || detalle.getInsumoId() == null) {
+                throw new ValidationException("Cada detalle debe indicar un insumo");
+            }
+            if (!insumos.add(detalle.getInsumoId())) {
+                throw new ValidationException("Un insumo no puede repetirse en la misma compra");
+            }
+        }
         ComprobanteCompraModel comprobante = comprobanteCompraService.exigirDisponible(
                 dto.getComprobanteId(), obtenerUsuarioAutenticado());
         
@@ -105,9 +117,9 @@ public class CompraService {
                 .tipoDocumento(dto.getTipoDocumento())
                 .numeroDocumento(dto.getNumeroDocumento())
                 .metodoPago(normalizarTexto(dto.getMetodoPago()))
-                .subtotal(dto.getSubtotal())
-                .impuesto(dto.getImpuesto())
-                .total(dto.getTotal())
+                .subtotal(0.0)
+                .impuesto(0.0)
+                .total(0.0)
                 .observaciones(dto.getObservaciones())
                 .realizadoPor(obtenerUsuarioAutenticado())
                 .estado("PENDIENTE")
@@ -127,31 +139,21 @@ public class CompraService {
             try {
                 DetalleCompraResponseDTO detalleCreado = detalleCompraService.crear(savedCompra.getId(), detalleDTO);
                 subtotalCalculado += detalleCreado.getSubtotal();
+                validarImporteNoNegativoFinito(subtotalCalculado, "subtotal");
             } catch (Exception e) {
                 log.error("Error al crear detalle: {}", e.getMessage());
                 throw new ValidationException("Error al crear detalle: " + e.getMessage());
             }
         }
         
-        // Actualizar totales si no fueron proporcionados
-        boolean actualizar = false;
-        
-        if (dto.getSubtotal() == null) {
-            savedCompra.setSubtotal(subtotalCalculado);
-            actualizar = true;
-        }
-        
-        if (dto.getTotal() == null) {
-            
-            Double impuestoValue = dto.getImpuesto();
-            double impuesto = impuestoValue != null ? impuestoValue : 0.0;
-            savedCompra.setTotal(subtotalCalculado + impuesto);
-            actualizar = true;
-        }
-        
-        if (actualizar) {
-            compraRepository.save(savedCompra);
-        }
+        double impuesto = dto.getImpuesto() != null ? dto.getImpuesto() : 0.0;
+        validarImporteNoNegativoFinito(impuesto, "impuesto");
+        double total = subtotalCalculado + impuesto;
+        validarImporteNoNegativoFinito(total, "total");
+        savedCompra.setSubtotal(redondear(subtotalCalculado));
+        savedCompra.setImpuesto(redondear(impuesto));
+        savedCompra.setTotal(redondear(total));
+        compraRepository.save(savedCompra);
 
         sincronizarCuentaPorPagar(savedCompra);
         
@@ -243,11 +245,11 @@ public class CompraService {
         String recibidoPor = obtenerUsuarioAutenticado();
         String recepcionId = UUID.randomUUID().toString();
         
-        CompraModel compra = compraRepository.findById(id)
+        CompraModel compra = compraRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Compra no encontrada con id: " + id));
         
         if ("RECIBIDA".equals(compra.getEstado())) {
-            throw new ValidationException("La compra ya fue recibida");
+            return mapToResponseDTO(compra);
         }
 
         if ("BORRADOR".equals(compra.getEstado())) {
@@ -259,7 +261,9 @@ public class CompraService {
         }
         
         // Obtener detalles
-        List<DetalleCompraModel> detalles = detalleCompraRepository.findByCompraId(id);
+        List<DetalleCompraModel> detalles = detalleCompraRepository.findByCompraId(id).stream()
+                .sorted(Comparator.comparing(detalle -> detalle.getInsumo().getId()))
+                .toList();
         
         if (detalles.isEmpty()) {
             throw new ValidationException("La compra no tiene detalles");
@@ -267,7 +271,17 @@ public class CompraService {
         
         // Actualizar stock de cada insumo
         for (DetalleCompraModel detalle : detalles) {
-            InsumoModel insumo = detalle.getInsumo();
+            InsumoModel insumo = insumoRepository.findByIdForUpdate(detalle.getInsumo().getId())
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Insumo no encontrado con id: " + detalle.getInsumo().getId()));
+            if (detalle.getCantidad() == null || !Double.isFinite(detalle.getCantidad()) || detalle.getCantidad() <= 0
+                    || detalle.getFactorConversion() == null || !Double.isFinite(detalle.getFactorConversion())
+                    || detalle.getFactorConversion() <= 0
+                    || (detalle.getCantidadRecibida() != null
+                        && (!Double.isFinite(detalle.getCantidadRecibida()) || detalle.getCantidadRecibida() < 0
+                            || detalle.getCantidadRecibida() > detalle.getCantidad()))) {
+                throw new ValidationException("La partida de compra tiene cantidades o factor inválidos");
+            }
             
             double cantidadRecibidaAnterior = detalle.getCantidadRecibida() != null ? detalle.getCantidadRecibida() : 0.0;
             double cantidadPendiente = Math.max((detalle.getCantidad() != null ? detalle.getCantidad() : 0.0) - cantidadRecibidaAnterior, 0.0);
@@ -279,6 +293,9 @@ public class CompraService {
             double stockAnterior = insumo.getStockActual() != null ? insumo.getStockActual() : 0.0;
             
             double stockNuevo = stockAnterior + cantidadEnUnidadConsumo;
+            if (!Double.isFinite(stockAnterior) || !Double.isFinite(stockNuevo)) {
+                throw new ValidationException("El stock calculado para la recepción no es válido");
+            }
             insumo.setStockActual(stockNuevo);
             insumo.invalidarRevisionSiCompraDifiere(detalle.getCostoPorUnidadConsumo());
             insumoRepository.save(insumo);

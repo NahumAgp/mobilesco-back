@@ -16,6 +16,8 @@ public class CentroTrabajoResponseDTO {
     private String codigo;
     private String nombre;
     private String descripcion;
+    private Long areaTrabajoId;
+    private String areaTrabajoNombre;
     private Double costoHora;
     private Double costoMinuto;
     private Double capacidadDiaria;

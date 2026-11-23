@@ -18,6 +18,8 @@ public class CentroTrabajoUpdateDTO {
     
     @Size(max = 255, message = "La descripción no puede exceder 255 caracteres")
     private String descripcion;
+
+    private Long areaTrabajoId;
     
     @Positive(message = "El costo por hora debe ser mayor a 0")
     private Double costoHora;

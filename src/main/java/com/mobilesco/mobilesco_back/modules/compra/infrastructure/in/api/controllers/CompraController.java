@@ -51,6 +51,7 @@ public class CompraController {
 
     private static final String PERMISO_VER_COMPRAS = "hasAuthority('VIEW_PURCHASES')";
     private static final String ROLES_GESTION_COMPRAS = "hasAuthority('VIEW_PURCHASES') and hasAnyAuthority('ACTION_PURCHASES_CREATE','ACTION_PURCHASES_EDIT')";
+    private static final String PERMISO_RECIBIR_COMPRAS = "hasAuthority('VIEW_PURCHASES') and hasAnyAuthority('ACTION_PURCHASES_RECEIVE','ACTION_WAREHOUSE_RECEIPTS_RECEIVE')";
     private static final String ROLES_ELIMINAR_COMPRAS = "hasAuthority('VIEW_PURCHASES') and hasAuthority('ACTION_PURCHASES_DELETE')";
 
     private final CompraService compraService;
@@ -105,7 +106,7 @@ public class CompraController {
 
     @Operation(summary = "Recibir compra (actualiza stock)")
     @PostMapping("/{id}/recibir")
-    @PreAuthorize(ROLES_GESTION_COMPRAS)
+    @PreAuthorize(PERMISO_RECIBIR_COMPRAS)
     public ResponseEntity<CompraResponseDTO> recibirCompra(@PathVariable Long id) {
         return ResponseEntity.ok(compraService.recibirCompra(id));
     }

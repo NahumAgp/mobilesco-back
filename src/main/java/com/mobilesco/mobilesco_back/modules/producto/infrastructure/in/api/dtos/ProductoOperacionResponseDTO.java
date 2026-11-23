@@ -29,6 +29,10 @@ public class ProductoOperacionResponseDTO {
     private Double importeActividad;
     private Integer orden;
     private String observaciones;
+    private String instruccionesTecnicas;
+    private String indicacionesCorte;
+    private String indicacionesDoblez;
+    private String criteriosCalidad;
     private Boolean activo;
     
     private LocalDateTime fechaRegistro;

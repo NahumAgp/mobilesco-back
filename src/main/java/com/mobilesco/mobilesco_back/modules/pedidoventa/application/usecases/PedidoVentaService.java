@@ -8,11 +8,15 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.mobilesco.mobilesco_back.dto.common.PageResponseDTO;
 import com.mobilesco.mobilesco_back.modules.cotizacion.domain.models.*;
+import com.mobilesco.mobilesco_back.modules.cotizacion.application.usecases.CotizacionService;
+import com.mobilesco.mobilesco_back.modules.cotizacion.infrastructure.in.api.dtos.CotizacionRequestDTO;
 import com.mobilesco.mobilesco_back.modules.cotizacion.infrastructure.out.persistence.repositories.CotizacionRepository;
 import com.mobilesco.mobilesco_back.modules.pedidoventa.domain.models.*;
 import com.mobilesco.mobilesco_back.modules.pedidoventa.infrastructure.in.api.dtos.PedidoVentaResponseDTO;
 import com.mobilesco.mobilesco_back.modules.pedidoventa.infrastructure.out.persistence.repositories.PedidoVentaRepository;
 import com.mobilesco.mobilesco_back.modules.productoterminado.application.usecases.InventarioProductoTerminadoService;
+import com.mobilesco.mobilesco_back.modules.ordenproduccion.application.usecases.OrdenProduccionService;
+import com.mobilesco.mobilesco_back.modules.ordenproduccion.infrastructure.in.api.dtos.OrdenProduccionAccionesDTO.Conversion;
 import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.*;
 import lombok.RequiredArgsConstructor;
 
@@ -22,6 +26,18 @@ public class PedidoVentaService {
     private final CotizacionRepository cotizacionRepository;
     private final InventarioProductoTerminadoService inventarioService;
     private final AlertaFaltanteInsumosPedidoService alertaFaltantesService;
+    private final CotizacionService cotizacionService;
+    private final OrdenProduccionService ordenProduccionService;
+
+    @Transactional
+    public PedidoVentaResponseDTO crearDesdeCatalogo(CotizacionRequestDTO solicitud, String usuario) {
+        if (solicitud.getClienteId() == null)
+            throw new ValidationException("Selecciona un cliente para generar el pedido de venta");
+        solicitud.setEstado(EstadoCotizacion.PENDIENTE);
+        Long cotizacionId = cotizacionService.crear(solicitud).getId();
+        cotizacionService.cambiarEstado(cotizacionId, EstadoCotizacion.ACEPTADA);
+        return convertirCotizacion(cotizacionId, null, usuario);
+    }
 
     @Transactional(readOnly = true)
     public PageResponseDTO<PedidoVentaResponseDTO> listar(EstadoPedidoVenta estado, String busqueda, Pageable pageable) {
@@ -35,7 +51,7 @@ public class PedidoVentaService {
 
     @Transactional
     public PedidoVentaResponseDTO convertirCotizacion(Long cotizacionId, LocalDate fechaCompromiso, String usuario) {
-        CotizacionModel cotizacion = cotizacionRepository.findById(cotizacionId)
+        CotizacionModel cotizacion = cotizacionRepository.findByIdForUpdate(cotizacionId)
                 .orElseThrow(() -> new ResourceNotFoundException("Cotización no encontrada"));
         if (cotizacion.getEstado() != EstadoCotizacion.ACEPTADA)
             throw new ValidationException("Sólo una cotización aceptada puede convertirse en pedido de venta");
@@ -75,6 +91,8 @@ public class PedidoVentaService {
         actualizarEstadoListo(pedido);
         pedidoRepository.save(pedido);
         alertaFaltantesService.notificarFaltantes(pedido.getId());
+        if (pedido.getEstado() == EstadoPedidoVenta.CONFIRMADO)
+            ordenProduccionService.crearDesdePedido(pedido.getId(), new Conversion(), usuario);
         return mapear(pedido);
     }
 
@@ -85,6 +103,7 @@ public class PedidoVentaService {
             throw new ValidationException("El pedido ya no admite cancelación");
         if (pedido.getDetalles().stream().anyMatch(d -> d.getCantidadEntregada().signum() > 0))
             throw new ValidationException("No se puede cancelar un pedido con entregas registradas");
+        ordenProduccionService.cancelarActivaDePedido(id, usuario);
         inventarioService.liberarReservas(pedido);
         pedido.setEstado(EstadoPedidoVenta.CANCELADO);
         pedido.setActualizadoPor(usuario);
@@ -111,6 +130,7 @@ public class PedidoVentaService {
     }
 
     private PedidoVentaResponseDTO mapear(PedidoVentaModel pedido) {
+        var produccion=ordenProduccionService.resumenPedido(pedido.getId());
         var detalles = pedido.getDetalles().stream().map(d -> PedidoVentaResponseDTO.Detalle.builder()
                 .id(d.getId()).productoId(d.getProducto().getId()).sku(d.getSkuSnapshot()).nombre(d.getNombreSnapshot())
                 .cantidadSolicitada(d.getCantidadSolicitada()).cantidadProducida(d.getCantidadProducida())
@@ -118,6 +138,8 @@ public class PedidoVentaService {
                 .pendienteProduccion(d.getCantidadSolicitada().subtract(d.getCantidadReservada()).subtract(d.getCantidadEntregada()).max(BigDecimal.ZERO))
                 .precioUnitario(d.getPrecioUnitario()).importe(d.getImporte()).build()).toList();
         return PedidoVentaResponseDTO.builder().id(pedido.getId()).folio(pedido.getFolio()).estado(pedido.getEstado().name())
+                .ordenProduccionId(produccion==null?null:produccion.ordenId())
+                .porcentajeFabricacion(produccion==null?null:produccion.porcentajeFabricacion())
                 .cotizacionId(pedido.getCotizacion() == null ? null : pedido.getCotizacion().getId())
                 .cotizacionFolio(pedido.getCotizacion() == null ? null : pedido.getCotizacion().getFolio())
                 .clienteId(pedido.getCliente() == null ? null : pedido.getCliente().getId()).clienteNombre(nombreCliente(pedido))

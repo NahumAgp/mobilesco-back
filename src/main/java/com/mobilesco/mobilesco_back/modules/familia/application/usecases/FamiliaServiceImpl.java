@@ -224,8 +224,12 @@ public class FamiliaServiceImpl implements FamiliaUseCase {
         return busqueda == null || busqueda.isBlank() ? null : busqueda.trim();
     }
 
+    @Transactional(readOnly = true)
     public List<FamiliaResponseDTO> obtenerActivos() {
-        return mapToResponseDTOList(familiaRepository.findByActivo(true));
+        return mapToResponseDTOList(familiaRepository.findByActivo(true).stream()
+                .filter(familia -> familia.getLinea() != null
+                        && Boolean.TRUE.equals(familia.getLinea().getActivo()))
+                .toList());
     }
 
     public FamiliaResponseDTO obtenerPorId(Long id) {

@@ -75,6 +75,10 @@ public class CotizacionService {
 
     @Transactional
     public CotizacionResponseDTO crear(CotizacionRequestDTO dto) {
+        EstadoCotizacion estadoInicial = dto.getEstado() == null ? EstadoCotizacion.PENDIENTE : dto.getEstado();
+        if (estadoInicial != EstadoCotizacion.BORRADOR && estadoInicial != EstadoCotizacion.PENDIENTE) {
+            throw new ValidationException("Una cotización nueva solo puede ser borrador o pendiente");
+        }
         ClienteModel cliente = dto.getClienteId() == null ? null : clienteRepository.findById(dto.getClienteId())
                 .orElseThrow(() -> new ResourceNotFoundException("Cliente no encontrado"));
         if (cliente != null && !Boolean.TRUE.equals(cliente.getActivo())) {
@@ -85,17 +89,19 @@ public class CotizacionService {
             throw new ValidationException("Todos los productos deben tener utilidad por renglón o usar un margen global");
         }
         validarPorcentajes(dto, usaUtilidadPorDetalle);
+        BigDecimal fleteTotal = escala(dto.getFlete().multiply(BigDecimal.valueOf(dto.getUnidadesFlete())));
 
         Set<Long> ids = new HashSet<>();
         CotizacionModel cotizacion = CotizacionModel.builder()
                 .folio("TMP-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12))
                 .cliente(cliente)
-                .estado(dto.getEstado() == null ? EstadoCotizacion.PENDIENTE : dto.getEstado())
+                .estado(estadoInicial)
                 .fechaEmision(LocalDate.now())
                 .fechaVencimiento(LocalDate.now().plusDays(dto.getVigenciaDias()))
                 .margenPorcentaje(dto.getMargenPorcentaje() == null ? null : escala(dto.getMargenPorcentaje()))
                 .descuentoPorcentaje(escala(dto.getDescuentoPorcentaje()))
-                .flete(escala(dto.getFlete()))
+                .flete(fleteTotal)
+                .unidadesFlete(dto.getUnidadesFlete())
                 .ivaPorcentaje(escala(dto.getIvaPorcentaje()))
                 .notas(limpiar(dto.getNotas()))
                 .condiciones(limpiar(dto.getCondiciones()))
@@ -154,7 +160,7 @@ public class CotizacionService {
                 .divide(CIEN, 2, RoundingMode.HALF_UP);
         if (cotizacion.getEstado() != EstadoCotizacion.BORRADOR)
             validarMargenReal(subtotalVenta, descuento, subtotalCostos);
-        BigDecimal subtotalConFlete = subtotalVenta.subtract(descuento).add(dto.getFlete()).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal subtotalConFlete = subtotalVenta.subtract(descuento).add(fleteTotal).setScale(2, RoundingMode.HALF_UP);
         BigDecimal iva = subtotalConFlete.multiply(dto.getIvaPorcentaje()).divide(CIEN, 2, RoundingMode.HALF_UP);
         cotizacion.setSubtotalCostos(escala(subtotalCostos));
         cotizacion.setSubtotalVenta(escala(subtotalVenta));
@@ -170,9 +176,15 @@ public class CotizacionService {
 
     @Transactional
     public CotizacionResponseDTO actualizar(Long id, CotizacionRequestDTO dto) {
-        CotizacionModel cotizacion = buscarCotizacion(id);
-        if (cotizacion.getEstado() == EstadoCotizacion.COMPLETADA || cotizacion.getEstado() == EstadoCotizacion.CANCELADA) {
-            throw new ValidationException("Una cotización completada o cancelada no se puede editar");
+        CotizacionModel cotizacion = buscarCotizacionParaActualizar(id);
+        EstadoCotizacion estadoActual = cotizacion.getEstado();
+        if (estadoActual == EstadoCotizacion.ACEPTADA || estadoActual == EstadoCotizacion.COMPLETADA
+                || estadoActual == EstadoCotizacion.CANCELADA) {
+            throw new ValidationException("Una cotización aceptada, completada o cancelada no se puede editar");
+        }
+        if (dto.getEstado() != null && dto.getEstado() != estadoActual
+                && !(estadoActual == EstadoCotizacion.BORRADOR && dto.getEstado() == EstadoCotizacion.PENDIENTE)) {
+            throw new ValidationException("Cambia el estado de la cotización desde su acción de estatus");
         }
         ClienteModel cliente = dto.getClienteId() == null ? null : clienteRepository.findById(dto.getClienteId())
                 .orElseThrow(() -> new ResourceNotFoundException("Cliente no encontrado"));
@@ -184,6 +196,7 @@ public class CotizacionService {
             throw new ValidationException("Todos los productos deben tener utilidad por renglón o usar un margen global");
         }
         validarPorcentajes(dto, usaUtilidadPorDetalle);
+        BigDecimal fleteTotal = escala(dto.getFlete().multiply(BigDecimal.valueOf(dto.getUnidadesFlete())));
         Set<Long> ids = new HashSet<>();
         BigDecimal subtotalCostos = BigDecimal.ZERO;
         BigDecimal subtotalVenta = BigDecimal.ZERO;
@@ -191,11 +204,12 @@ public class CotizacionService {
                 : BigDecimal.ONE.subtract(dto.getMargenPorcentaje().divide(CIEN, 8, RoundingMode.HALF_UP));
 
         cotizacion.setCliente(cliente);
-        cotizacion.setEstado(dto.getEstado() == null ? cotizacion.getEstado() : dto.getEstado());
+        cotizacion.setEstado(dto.getEstado() == null ? estadoActual : dto.getEstado());
         cotizacion.setFechaVencimiento(cotizacion.getFechaEmision().plusDays(dto.getVigenciaDias()));
         cotizacion.setMargenPorcentaje(dto.getMargenPorcentaje() == null ? null : escala(dto.getMargenPorcentaje()));
         cotizacion.setDescuentoPorcentaje(escala(dto.getDescuentoPorcentaje()));
-        cotizacion.setFlete(escala(dto.getFlete()));
+        cotizacion.setFlete(fleteTotal);
+        cotizacion.setUnidadesFlete(dto.getUnidadesFlete());
         cotizacion.setIvaPorcentaje(escala(dto.getIvaPorcentaje()));
         cotizacion.setNotas(limpiar(dto.getNotas()));
         cotizacion.setCondiciones(limpiar(dto.getCondiciones()));
@@ -229,7 +243,7 @@ public class CotizacionService {
         BigDecimal descuento = subtotalVenta.multiply(dto.getDescuentoPorcentaje()).divide(CIEN, 2, RoundingMode.HALF_UP);
         if (cotizacion.getEstado() != EstadoCotizacion.BORRADOR)
             validarMargenReal(subtotalVenta, descuento, subtotalCostos);
-        BigDecimal subtotalConFlete = subtotalVenta.subtract(descuento).add(dto.getFlete()).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal subtotalConFlete = subtotalVenta.subtract(descuento).add(fleteTotal).setScale(2, RoundingMode.HALF_UP);
         BigDecimal iva = subtotalConFlete.multiply(dto.getIvaPorcentaje()).divide(CIEN, 2, RoundingMode.HALF_UP);
         cotizacion.setSubtotalCostos(escala(subtotalCostos));
         cotizacion.setSubtotalVenta(escala(subtotalVenta));
@@ -243,11 +257,10 @@ public class CotizacionService {
     @Transactional
     public CotizacionResponseDTO cambiarEstado(Long id, EstadoCotizacion estado) {
         if (estado == null) throw new ValidationException("El estado es obligatorio");
-        CotizacionModel cotizacion = buscarCotizacion(id);
-        if (estado == EstadoCotizacion.COMPLETADA && cotizacion.getEstado() != EstadoCotizacion.ACEPTADA
-                && cotizacion.getEstado() != EstadoCotizacion.COMPLETADA) {
-            throw new ValidationException("La cotización solo se completa al convertirla en una orden de producción");
+        if (estado == EstadoCotizacion.COMPLETADA) {
+            throw new ValidationException("La cotización solo se completa al convertirla en un pedido u orden de producción");
         }
+        CotizacionModel cotizacion = buscarCotizacionParaActualizar(id);
         if (cotizacion.getEstado() == EstadoCotizacion.COMPLETADA && estado != EstadoCotizacion.COMPLETADA) {
             throw new ValidationException("Una cotización completada no puede cambiar de estatus");
         }
@@ -370,11 +383,15 @@ public class CotizacionService {
     }
 
     private void validarPorcentajes(CotizacionRequestDTO dto, boolean usaUtilidadPorDetalle) {
+        if (dto.getVigenciaDias() == null || dto.getVigenciaDias() < 1 || dto.getVigenciaDias() > 365)
+            throw new ValidationException("La vigencia debe estar entre 1 y 365 días");
         if (!usaUtilidadPorDetalle && (dto.getMargenPorcentaje() == null || dto.getMargenPorcentaje().compareTo(BigDecimal.ZERO) <= 0
                 || dto.getMargenPorcentaje().compareTo(new BigDecimal("95")) > 0))
             throw new ValidationException("El margen debe ser mayor a 0 y máximo 95%");
         if (dto.getDescuentoPorcentaje() == null || dto.getFlete() == null || dto.getIvaPorcentaje() == null)
             throw new ValidationException("Descuento, flete e IVA son obligatorios");
+        if (dto.getUnidadesFlete() == null || dto.getUnidadesFlete() < 1)
+            throw new ValidationException("El número de unidades de flete debe ser al menos 1");
     }
 
     private void validarMargenReal(BigDecimal subtotalVenta, BigDecimal descuento, BigDecimal subtotalCostos) {
@@ -396,6 +413,11 @@ public class CotizacionService {
                 .orElseThrow(() -> new ResourceNotFoundException("Cotización no encontrada"));
     }
 
+    private CotizacionModel buscarCotizacionParaActualizar(Long id) {
+        return cotizacionRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Cotización no encontrada"));
+    }
+
     private CotizacionResponseDTO mapear(CotizacionModel c) {
         ClienteModel cliente = c.getCliente();
         return CotizacionResponseDTO.builder()
@@ -406,7 +428,7 @@ public class CotizacionService {
                 .clienteCorreo(cliente == null ? null : cliente.getCorreo()).estado(c.getEstado())
                 .fechaEmision(c.getFechaEmision()).fechaVencimiento(c.getFechaVencimiento())
                 .margenPorcentaje(c.getMargenPorcentaje()).descuentoPorcentaje(c.getDescuentoPorcentaje())
-                .flete(c.getFlete()).ivaPorcentaje(c.getIvaPorcentaje()).subtotalCostos(c.getSubtotalCostos())
+                .flete(c.getFlete()).unidadesFlete(c.getUnidadesFlete()).ivaPorcentaje(c.getIvaPorcentaje()).subtotalCostos(c.getSubtotalCostos())
                 .subtotalVenta(c.getSubtotalVenta()).montoDescuento(c.getMontoDescuento())
                 .margenRealPorcentaje(margenReal(c.getSubtotalVenta(), c.getMontoDescuento(), c.getSubtotalCostos()))
                 .subtotalConFlete(c.getSubtotalConFlete()).montoIva(c.getMontoIva()).total(c.getTotal())

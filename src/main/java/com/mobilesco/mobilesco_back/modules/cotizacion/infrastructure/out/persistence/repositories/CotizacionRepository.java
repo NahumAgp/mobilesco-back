@@ -5,17 +5,24 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.repository.query.Param;
 
 import com.mobilesco.mobilesco_back.modules.cotizacion.domain.models.CotizacionModel;
 import com.mobilesco.mobilesco_back.modules.cotizacion.domain.models.EstadoCotizacion;
+import jakarta.persistence.LockModeType;
 
 public interface CotizacionRepository extends JpaRepository<CotizacionModel, Long> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c from CotizacionModel c where c.id = :id")
+    Optional<CotizacionModel> findByIdForUpdate(@Param("id") Long id);
+
     interface ResumenPeriodoProjection {
         Long getCantidadActual();
         BigDecimal getMontoActual();
@@ -50,7 +57,8 @@ public interface CotizacionRepository extends JpaRepository<CotizacionModel, Lon
               AND (:busqueda IS NULL
                    OR LOWER(c.folio) LIKE LOWER(CONCAT('%', :busqueda, '%'))
                    OR LOWER(COALESCE(cliente.nombre, '')) LIKE LOWER(CONCAT('%', :busqueda, '%'))
-                   OR LOWER(COALESCE(cliente.razonSocial, '')) LIKE LOWER(CONCAT('%', :busqueda, '%')))
+                   OR LOWER(COALESCE(cliente.razonSocial, '')) LIKE LOWER(CONCAT('%', :busqueda, '%'))
+                   OR LOWER(COALESCE(cliente.nombreComercial, '')) LIKE LOWER(CONCAT('%', :busqueda, '%')))
             """)
     Page<CotizacionModel> buscar(@Param("estado") EstadoCotizacion estado,
             @Param("busqueda") String busqueda, Pageable pageable);

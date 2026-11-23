@@ -8,21 +8,20 @@ import java.lang.reflect.Method;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.prepost.PreAuthorize;
 
-import com.mobilesco.mobilesco_back.modules.compra.infrastructure.in.api.dtos.DetalleCompraCreateDTO;
-import com.mobilesco.mobilesco_back.modules.compra.infrastructure.in.api.dtos.DetalleCompraUpdateDTO;
 
 class DetalleCompraControllerTest {
 
     private static final String PERMISO_VER_COMPRAS = "hasAuthority('VIEW_PURCHASES')";
-    private static final String ROLES_GESTION_COMPRAS = "hasAuthority('VIEW_PURCHASES') and hasAuthority('ACTION_PURCHASES_EDIT')";
 
     @Test
-    void endpointsDeGestionDeDetalleCompraEstanProtegidos() throws Exception {
-        assertPreAuthorize("crear", ROLES_GESTION_COMPRAS, Long.class, DetalleCompraCreateDTO.class);
-        assertPreAuthorize("actualizar", ROLES_GESTION_COMPRAS, Long.class, DetalleCompraUpdateDTO.class);
-        assertPreAuthorize("recibirParcial", ROLES_GESTION_COMPRAS,
+    void soloLaRecepcionModificaDetallesDesdeLaApi() throws Exception {
+        assertPreAuthorize("recibirParcial", "hasAuthority('VIEW_PURCHASES') and hasAnyAuthority('ACTION_PURCHASES_RECEIVE','ACTION_WAREHOUSE_RECEIPTS_RECEIVE')",
                 Long.class, Double.class, String.class, String.class, String.class, String.class);
-        assertPreAuthorize("eliminar", ROLES_GESTION_COMPRAS, Long.class);
+        assertEquals(0, java.util.Arrays.stream(DetalleCompraController.class.getDeclaredMethods())
+                .filter(method -> method.isAnnotationPresent(org.springframework.web.bind.annotation.PostMapping.class)
+                        || method.isAnnotationPresent(org.springframework.web.bind.annotation.PutMapping.class)
+                        || method.isAnnotationPresent(org.springframework.web.bind.annotation.DeleteMapping.class))
+                .count());
     }
 
     @Test

@@ -133,7 +133,8 @@ public class RequisicionAlmacenService {
             RequisicionEstadoDTO dto,
             String emailUsuario) {
         UsuarioModel usuario = obtenerUsuario(emailUsuario);
-        RequisicionAlmacenModel requisicion = buscar(id);
+        RequisicionAlmacenModel requisicion = requisicionRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new NotFoundException("Requisición no encontrada"));
         EstadoRequisicionAlmacen destino = dto.getEstado();
 
         if (destino == EstadoRequisicionAlmacen.CANCELADA) {

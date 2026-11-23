@@ -44,6 +44,7 @@ public class PermissionEnforcementFilter extends OncePerRequestFilter {
             new Rule("/api/v1/kardex", "VIEW_KARDEX", null, null, null),
             new Rule("/api/v1/areas-trabajo", "VIEW_WORK_AREAS", "ACTION_WORK_AREAS_CREATE", "ACTION_WORK_AREAS_EDIT", "ACTION_WORK_AREAS_STATUS"),
             new Rule("/api/v1/empleados", "VIEW_EMPLOYEES", "ACTION_EMPLOYEES_CREATE", "ACTION_EMPLOYEES_EDIT", "ACTION_EMPLOYEES_STATUS"),
+            new Rule("/api/v1/rh", "VIEW_HR", null, null, null),
             new Rule("/api/v1/proveedores", "VIEW_SUPPLIERS", "ACTION_SUPPLIERS_CREATE", "ACTION_SUPPLIERS_EDIT", "ACTION_SUPPLIERS_DELETE"),
             new Rule("/api/v1/lineas", "VIEW_PRODUCT_LINES", "ACTION_PRODUCT_LINES_CREATE", "ACTION_PRODUCT_LINES_EDIT", "ACTION_PRODUCT_LINES_DELETE"),
             new Rule("/lineas-Producto", "VIEW_PRODUCT_LINES", "ACTION_PRODUCT_LINES_CREATE", "ACTION_PRODUCT_LINES_EDIT", "ACTION_PRODUCT_LINES_DELETE"),
@@ -77,7 +78,9 @@ public class PermissionEnforcementFilter extends OncePerRequestFilter {
                 || path.startsWith("/uploads/")
                 || path.startsWith("/swagger-ui/")
                 || path.startsWith("/v3/api-docs/")
-                || path.startsWith("/api/v1/empleados/me/");
+                || path.startsWith("/api/v1/empleados/me/")
+                || path.equals("/api/v1/rh/me")
+                || path.startsWith("/api/v1/rh/me/");
     }
 
     @Override
@@ -93,7 +96,11 @@ public class PermissionEnforcementFilter extends OncePerRequestFilter {
         }
 
         String action = resolveAction(request, rule);
-        if (!hasAuthority(rule.view()) || (action != null && !hasAuthority(action))) {
+        boolean receipt = isPurchaseReceipt(request);
+        boolean actionAllowed = receipt
+                ? hasAuthority("ACTION_PURCHASES_RECEIVE") || hasAuthority("ACTION_WAREHOUSE_RECEIPTS_RECEIVE")
+                : action == null || hasAuthority(action);
+        if (!hasAuthority(rule.view()) || !actionAllowed) {
             response.setStatus(HttpStatus.FORBIDDEN.value());
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
             response.getWriter().write("{\"message\":\"No tienes permisos para realizar esta operación.\"}");
@@ -105,6 +112,9 @@ public class PermissionEnforcementFilter extends OncePerRequestFilter {
     private String resolveAction(HttpServletRequest request, Rule rule) {
         String path = request.getRequestURI();
         String method = request.getMethod();
+        if (isPurchaseReceipt(request)) return null;
+        if (path.matches("/api/v1/requisiciones-almacen/[^/]+/estado") && HttpMethod.PATCH.matches(method))
+            return null;
         if (path.startsWith("/api/v1/insumos/conjuntos")) return resolveInputSetAction(method);
         if (path.matches(".*/productos/[^/]+/(insumos|operaciones)(/.*)?$")) return "ACTION_PRODUCTS_BOM";
         if (path.endsWith("/ajustar-stock")) return "ACTION_STOCK_ADJUSTMENTS";
@@ -119,6 +129,13 @@ public class PermissionEnforcementFilter extends OncePerRequestFilter {
         if (HttpMethod.PUT.matches(method) || HttpMethod.PATCH.matches(method)) return rule.edit();
         if (HttpMethod.DELETE.matches(method)) return rule.delete();
         return null;
+    }
+
+    private boolean isPurchaseReceipt(HttpServletRequest request) {
+        String path = request.getRequestURI();
+        return (path.matches("/api/v1/compras/[^/]+/recibir") && HttpMethod.POST.matches(request.getMethod()))
+                || (path.matches("/api/v1/detalles-compra/[^/]+/recibir")
+                    && HttpMethod.PATCH.matches(request.getMethod()));
     }
 
     private String resolveInputSetAction(String method) {

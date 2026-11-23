@@ -133,6 +133,7 @@ public class InsumoService {
         }
         
         if (dto.getStockMinimo() != null) {
+            validarStockNoNegativoFinito(dto.getStockMinimo(), "stock mínimo");
             insumo.setStockMinimo(dto.getStockMinimo());
         }
         
@@ -176,11 +177,13 @@ public InsumoResponseDTO crear(InsumoCreateDTO dto) {
     if (stockMinimo == null) {
         stockMinimo = 0.0;  // Usar Double, no int
     }
+    validarStockNoNegativoFinito(stockMinimo, "stock mínimo");
 
     Double stockActual = dto.getStockActual();
     if (stockActual == null) {
         stockActual = 0.0;
     }
+    validarStockNoNegativoFinito(stockActual, "stock inicial");
 
     String codigoInicial = dto.getCodigo();
     if (codigoInicial == null || codigoInicial.isBlank()) {
@@ -595,7 +598,7 @@ public InsumoResponseDTO crear(InsumoCreateDTO dto) {
     public InsumoResponseDTO ajustarStock(Long id, Double cantidad, String tipo, String motivo) {
         log.info("Ajustando stock - Insumo ID: {}, Cantidad: {}, Tipo: {}", id, cantidad, tipo);
         
-        if (cantidad == null || cantidad <= 0) {
+        if (cantidad == null || !Double.isFinite(cantidad) || cantidad <= 0) {
             throw new ValidationException("La cantidad debe ser mayor a 0");
         }
         if (motivo == null || motivo.isBlank()) {
@@ -608,6 +611,7 @@ public InsumoResponseDTO crear(InsumoCreateDTO dto) {
 
         insumo.exigirInsumoDirecto();
         double stockAnterior = insumo.getStockActual() != null ? insumo.getStockActual() : 0.0;
+        validarStockNoNegativoFinito(stockAnterior, "stock actual");
         double stockNuevo;
 
         if ("ENTRADA".equalsIgnoreCase(tipo)) {
@@ -616,6 +620,7 @@ public InsumoResponseDTO crear(InsumoCreateDTO dto) {
             
         } else if ("SALIDA".equalsIgnoreCase(tipo)) {
             double stockApartado = insumo.getStockApartado() != null ? insumo.getStockApartado() : 0.0;
+            validarStockNoNegativoFinito(stockApartado, "stock apartado");
             double stockDisponible = Math.max(0, stockAnterior - stockApartado);
             if (stockDisponible < cantidad) {
                 throw new ValidationException(String.format(
@@ -633,6 +638,7 @@ public InsumoResponseDTO crear(InsumoCreateDTO dto) {
             throw new ValidationException("Tipo debe ser 'ENTRADA' o 'SALIDA'");
         }
         
+        validarStockNoNegativoFinito(stockNuevo, "stock resultante");
         insumo.setStockActual(stockNuevo);
         InsumoModel updated = insumoRepository.save(insumo);
         stockMinimoNotificacionService.notificarSiCruzaMinimo(updated, stockAnterior, stockNuevo);
@@ -845,6 +851,12 @@ public InsumoResponseDTO crear(InsumoCreateDTO dto) {
         }
 
         return authentication.getName();
+    }
+
+    private void validarStockNoNegativoFinito(Double valor, String campo) {
+        if (valor == null || !Double.isFinite(valor) || valor < 0) {
+            throw new ValidationException("El " + campo + " debe ser un número no negativo y finito");
+        }
     }
 
     private boolean puedeEliminarDefinitivo(Long insumoId) {

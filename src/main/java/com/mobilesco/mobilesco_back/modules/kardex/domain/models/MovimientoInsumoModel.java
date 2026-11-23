@@ -95,6 +95,9 @@ public class MovimientoInsumoModel {
     @Column(name = "produccion_id")
     private Long produccionId;
 
+    @Column(name = "salida_insumo_id")
+    private Long salidaInsumoId;
+
     @Column(name = "ajuste_id")
     private Long ajusteId;
 
