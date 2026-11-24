@@ -41,9 +41,14 @@ public class CotizacionService {
     private final CifTarifaVersionRepository cifTarifaVersionRepository;
 
     @Transactional(readOnly = true)
-    public Page<CotizacionResponseDTO> listar(EstadoCotizacion estado, String busqueda, Pageable pageable) {
+    public Page<CotizacionResponseDTO> listar(EstadoCotizacion estado, String busqueda, LocalDate desde,
+            LocalDate hasta, LocalDate venceDesde, LocalDate venceHasta, Pageable pageable) {
         String texto = busqueda == null || busqueda.isBlank() ? null : busqueda.trim();
-        return cotizacionRepository.buscar(estado, texto, pageable).map(this::mapear);
+        if (desde != null && hasta != null && desde.isAfter(hasta))
+            throw new ValidationException("La fecha inicial no puede ser posterior a la final");
+        if (venceDesde != null && venceHasta != null && venceDesde.isAfter(venceHasta))
+            throw new ValidationException("El inicio de vigencia no puede ser posterior al fin");
+        return cotizacionRepository.buscar(estado, texto, desde, hasta, venceDesde, venceHasta, pageable).map(this::mapear);
     }
 
     @Transactional(readOnly = true)
@@ -261,6 +266,9 @@ public class CotizacionService {
             throw new ValidationException("La cotización solo se completa al convertirla en un pedido u orden de producción");
         }
         CotizacionModel cotizacion = buscarCotizacionParaActualizar(id);
+        if (estado == EstadoCotizacion.BORRADOR && cotizacion.getEstado() != EstadoCotizacion.BORRADOR) {
+            throw new ValidationException("Una cotización que salió de borrador no puede regresar a borrador");
+        }
         if (cotizacion.getEstado() == EstadoCotizacion.COMPLETADA && estado != EstadoCotizacion.COMPLETADA) {
             throw new ValidationException("Una cotización completada no puede cambiar de estatus");
         }
@@ -284,6 +292,28 @@ public class CotizacionService {
         if (estado != EstadoCotizacion.BORRADOR && estado != EstadoCotizacion.CANCELADA)
             validarMargenReal(cotizacion.getSubtotalVenta(), cotizacion.getMontoDescuento(), cotizacion.getSubtotalCostos());
         cotizacion.setEstado(estado);
+        return mapear(cotizacionRepository.save(cotizacion));
+    }
+
+    @Transactional
+    public void eliminar(Long id) {
+        CotizacionModel cotizacion = buscarCotizacionParaActualizar(id);
+        if (cotizacion.getEstado() != EstadoCotizacion.BORRADOR) {
+            throw new ValidationException("Solo se pueden eliminar cotizaciones en borrador");
+        }
+        cotizacionRepository.delete(cotizacion);
+    }
+
+    @Transactional
+    public CotizacionResponseDTO asociarClienteParaPedido(Long id, Long clienteId) {
+        CotizacionModel cotizacion = buscarCotizacionParaActualizar(id);
+        if (cotizacion.getEstado() != EstadoCotizacion.ACEPTADA || cotizacion.getCliente() != null) {
+            throw new ValidationException("Solo se puede asociar un cliente a una cotización aceptada que aún no lo tiene");
+        }
+        ClienteModel cliente = clienteRepository.findById(clienteId)
+                .orElseThrow(() -> new ResourceNotFoundException("Cliente no encontrado"));
+        if (!Boolean.TRUE.equals(cliente.getActivo())) throw new ValidationException("El cliente seleccionado está inactivo");
+        cotizacion.setCliente(cliente);
         return mapear(cotizacionRepository.save(cotizacion));
     }
 

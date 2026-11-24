@@ -136,6 +136,41 @@ class CotizacionServiceTest {
     }
 
     @Test
+    void soloPermiteEliminarBorradores() {
+        var borrador = CotizacionModel.builder().id(41L).estado(EstadoCotizacion.BORRADOR).build();
+        var enviada = CotizacionModel.builder().id(42L).estado(EstadoCotizacion.ENVIADA).build();
+        when(cotizacionRepository.findByIdForUpdate(41L)).thenReturn(Optional.of(borrador));
+        when(cotizacionRepository.findByIdForUpdate(42L)).thenReturn(Optional.of(enviada));
+
+        service.eliminar(41L);
+        assertThrows(ValidationException.class, () -> service.eliminar(42L));
+
+        verify(cotizacionRepository).delete(borrador);
+        verify(cotizacionRepository, never()).delete(enviada);
+    }
+
+    @Test
+    void impideRegresarABorradorDespuesDeEmitir() {
+        var pendiente = CotizacionModel.builder().id(43L).estado(EstadoCotizacion.PENDIENTE).build();
+        when(cotizacionRepository.findByIdForUpdate(43L)).thenReturn(Optional.of(pendiente));
+
+        assertThrows(ValidationException.class, () -> service.cambiarEstado(43L, EstadoCotizacion.BORRADOR));
+
+        verify(cotizacionRepository, never()).save(any());
+    }
+
+    @Test
+    void soloAsociaClienteAPedidoDeCotizacionAceptadaSinCliente() {
+        var pendiente = CotizacionModel.builder().id(44L).estado(EstadoCotizacion.PENDIENTE).build();
+        when(cotizacionRepository.findByIdForUpdate(44L)).thenReturn(Optional.of(pendiente));
+
+        assertThrows(ValidationException.class, () -> service.asociarClienteParaPedido(44L, 7L));
+
+        verifyNoInteractions(clienteRepository);
+        verify(cotizacionRepository, never()).save(any());
+    }
+
+    @Test
     void rechazaProductoSinEsquemaCompletoDeCostos() {
         ClienteModel cliente = ClienteModel.builder().id(7L).nombre("Colegio Centro").activo(true).build();
         ProductoModel producto = ProductoModel.builder().id(9L).sku("ESC-001").nombre("Pupitre").activo(true).build();

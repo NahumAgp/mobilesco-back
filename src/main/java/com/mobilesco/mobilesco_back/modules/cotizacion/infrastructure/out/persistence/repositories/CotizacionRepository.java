@@ -54,6 +54,10 @@ public interface CotizacionRepository extends JpaRepository<CotizacionModel, Lon
             SELECT c FROM CotizacionModel c
             LEFT JOIN c.cliente cliente
             WHERE (:estado IS NULL OR c.estado = :estado)
+              AND (:desde IS NULL OR c.fechaEmision >= :desde)
+              AND (:hasta IS NULL OR c.fechaEmision <= :hasta)
+              AND (:venceDesde IS NULL OR c.fechaVencimiento >= :venceDesde)
+              AND (:venceHasta IS NULL OR c.fechaVencimiento <= :venceHasta)
               AND (:busqueda IS NULL
                    OR LOWER(c.folio) LIKE LOWER(CONCAT('%', :busqueda, '%'))
                    OR LOWER(COALESCE(cliente.nombre, '')) LIKE LOWER(CONCAT('%', :busqueda, '%'))
@@ -61,7 +65,9 @@ public interface CotizacionRepository extends JpaRepository<CotizacionModel, Lon
                    OR LOWER(COALESCE(cliente.nombreComercial, '')) LIKE LOWER(CONCAT('%', :busqueda, '%')))
             """)
     Page<CotizacionModel> buscar(@Param("estado") EstadoCotizacion estado,
-            @Param("busqueda") String busqueda, Pageable pageable);
+            @Param("busqueda") String busqueda, @Param("desde") LocalDate desde,
+            @Param("hasta") LocalDate hasta, @Param("venceDesde") LocalDate venceDesde,
+            @Param("venceHasta") LocalDate venceHasta, Pageable pageable);
 
     @Query("""
             SELECT
