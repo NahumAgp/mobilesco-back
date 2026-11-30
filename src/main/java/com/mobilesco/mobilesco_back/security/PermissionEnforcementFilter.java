@@ -31,6 +31,7 @@ public class PermissionEnforcementFilter extends OncePerRequestFilter {
 
     private static final List<Rule> RULES = List.of(
             new Rule("/api/v1/configuracion/sistema", "VIEW_USERS", "VIEW_USERS", "VIEW_USERS", null),
+            new Rule("/api/v1/cfdi", "VIEW_CFDI_INVOICES", "ACTION_CFDI_RECONCILE", "ACTION_CFDI_RECONCILE", null),
             new Rule("/api/v1/abastecimiento", "VIEW_ASSISTED_PROCUREMENT", "ACTION_ASSISTED_PROCUREMENT_DRAFTS", null, null),
             new Rule("/api/v1/cuentas-por-pagar", "VIEW_ACCOUNTS_PAYABLE", null, "ACTION_ACCOUNTS_PAYABLE_EDIT", null),
             new Rule("/api/v1/detalles-compra", "VIEW_PURCHASES", "ACTION_PURCHASES_EDIT", "ACTION_PURCHASES_RECEIVE", "ACTION_PURCHASES_EDIT"),
@@ -115,6 +116,7 @@ public class PermissionEnforcementFilter extends OncePerRequestFilter {
         if (isPurchaseReceipt(request)) return null;
         if (path.matches("/api/v1/requisiciones-almacen/[^/]+/estado") && HttpMethod.PATCH.matches(method))
             return null;
+        if (path.matches("/api/v1/cfdi/facturas/importar") && HttpMethod.POST.matches(method)) return "ACTION_CFDI_IMPORT";
         if (path.startsWith("/api/v1/insumos/conjuntos")) return resolveInputSetAction(method);
         if (path.matches(".*/productos/[^/]+/(insumos|operaciones)(/.*)?$")) return "ACTION_PRODUCTS_BOM";
         if (path.endsWith("/ajustar-stock")) return "ACTION_STOCK_ADJUSTMENTS";

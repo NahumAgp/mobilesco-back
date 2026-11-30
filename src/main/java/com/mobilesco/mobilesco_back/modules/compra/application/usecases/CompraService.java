@@ -161,6 +161,80 @@ public class CompraService {
     }
 
     /**
+     * REGISTRAR una compra directa a partir de una factura CFDI ya conciliada. La compra queda
+     * PENDIENTE de recepción: el stock sólo cambia cuando almacén confirma la entrada.
+     */
+    @Transactional
+    public CompraModel registrarDesdeFactura(CompraDesdeFacturaCommand comando) {
+        ProveedorModel proveedor = comando.proveedor();
+        if (proveedor == null || !Boolean.TRUE.equals(proveedor.getActivo())) {
+            throw new ValidationException("El proveedor de la factura no está activo");
+        }
+        String metodoPago = normalizarTexto(comando.metodoPago());
+        if (metodoPago == null) {
+            throw new ValidationException("Debe indicar el método de pago");
+        }
+        if (comando.partidas() == null || comando.partidas().isEmpty()) {
+            throw new ValidationException("La factura no tiene partidas de inventario para registrar");
+        }
+        Set<Long> insumos = new HashSet<>();
+        for (CompraDesdeFacturaCommand.Partida partida : comando.partidas()) {
+            if (!insumos.add(partida.insumo().getId())) {
+                throw new ValidationException("Un insumo no puede repetirse en la misma compra");
+            }
+            if (!(partida.cantidad() > 0) || !Double.isFinite(partida.cantidad())
+                    || !(partida.factorConversion() > 0) || !Double.isFinite(partida.factorConversion())
+                    || !(partida.precioUnitario() >= 0) || !Double.isFinite(partida.precioUnitario())) {
+                throw new ValidationException("La partida de " + partida.insumo().getNombre() + " tiene cantidades o precio inválidos");
+            }
+        }
+        validarImporteNoNegativoFinito(comando.impuesto(), "impuesto");
+
+        CompraModel compra = compraRepository.save(CompraModel.builder()
+                .folio(comando.folio())
+                .fechaCompra(comando.fechaCompra() != null ? comando.fechaCompra() : LocalDate.now())
+                .proveedor(proveedor)
+                .tipoDocumento("FACTURA")
+                .numeroDocumento(comando.numeroDocumento())
+                .metodoPago(metodoPago)
+                .subtotal(0.0)
+                .impuesto(0.0)
+                .total(0.0)
+                .observaciones(comando.observaciones())
+                .realizadoPor(obtenerUsuarioAutenticado())
+                .estado("PENDIENTE")
+                .activo(true)
+                .build());
+
+        double subtotal = 0;
+        for (CompraDesdeFacturaCommand.Partida partida : comando.partidas()) {
+            DetalleCompraModel detalle = DetalleCompraModel.builder()
+                    .compra(compra)
+                    .insumo(partida.insumo())
+                    .unidadCompra(partida.unidadCompra())
+                    .cantidad(partida.cantidad())
+                    .factorConversion(partida.factorConversion())
+                    .precioUnitario(partida.precioUnitario())
+                    .cantidadRecibida(0.0)
+                    .subtotal(redondear(partida.subtotal()))
+                    .observaciones(partida.observaciones())
+                    .build();
+            compra.getDetalles().add(detalleCompraRepository.save(detalle));
+            subtotal += detalle.getSubtotal();
+        }
+        double total = subtotal + comando.impuesto();
+        validarImporteNoNegativoFinito(total, "total");
+        compra.setSubtotal(redondear(subtotal));
+        compra.setImpuesto(redondear(comando.impuesto()));
+        compra.setTotal(redondear(total));
+        CompraModel guardada = compraRepository.save(compra);
+        sincronizarCuentaPorPagar(guardada);
+        actualizarUltimoContactoProveedor(proveedor);
+        log.info("Compra {} registrada desde factura {}", guardada.getId(), comando.numeroDocumento());
+        return guardada;
+    }
+
+    /**
      * ACTUALIZAR una compra editable. BORRADOR y PENDIENTE pueden reemplazar
      * partidas porque todavia no registran recepciones; los importes siempre se
      * recalculan en servidor para mantener cabecera, partidas y CxP consistentes.

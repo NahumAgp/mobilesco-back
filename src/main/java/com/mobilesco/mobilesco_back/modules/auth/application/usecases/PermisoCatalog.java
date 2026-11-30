@@ -65,6 +65,9 @@ public final class PermisoCatalog {
             action("ACTION_PURCHASES_RECEIVE", "Recibir compras", "Compras", "Entradas de almacén", "/almacen/entradas", "VIEW_PURCHASES"),
             view("VIEW_ASSISTED_PROCUREMENT", "Ver abastecimiento asistido", "Compras", "Abastecimiento asistido", "/compras/abastecimiento"),
             action("ACTION_ASSISTED_PROCUREMENT_DRAFTS", "Generar borradores desde abastecimiento asistido", "Compras", "Abastecimiento asistido", "/compras/abastecimiento", "VIEW_ASSISTED_PROCUREMENT"),
+            view("VIEW_CFDI_INVOICES", "Ver facturas CFDI", "Compras", "Facturas XML", "/compras/facturas"),
+            action("ACTION_CFDI_IMPORT", "Importar facturas XML", "Compras", "Facturas XML", "/compras/facturas", "VIEW_CFDI_INVOICES"),
+            action("ACTION_CFDI_RECONCILE", "Conciliar conceptos y equivalencias", "Compras", "Facturas XML", "/compras/facturas", "VIEW_CFDI_INVOICES"),
             view("VIEW_ACCOUNTS_PAYABLE", "Ver cuentas por pagar", "Compras", "Cuentas por pagar", "/compras/cuentas-por-pagar"),
             action("ACTION_ACCOUNTS_PAYABLE_EDIT", "Actualizar cuentas por pagar", "Compras", "Cuentas por pagar", "/compras/cuentas-por-pagar", "VIEW_ACCOUNTS_PAYABLE"),
 
@@ -200,7 +203,7 @@ public final class PermisoCatalog {
             Map.entry("JEFE_HERRERIA", Set.of("VIEW_DASHBOARD", "VIEW_AREA_WORK", "ACTION_AREA_PROGRESS", "VIEW_PRODUCTS", "VIEW_PRODUCT_CATALOG", "VIEW_WORK_CENTERS", "VIEW_OPERATIONS")),
             Map.entry("JEFE_CARPINTERIA", Set.of("VIEW_DASHBOARD", "VIEW_AREA_WORK", "ACTION_AREA_PROGRESS", "VIEW_PRODUCTS", "VIEW_PRODUCT_CATALOG", "VIEW_WORK_CENTERS", "VIEW_OPERATIONS")),
             Map.entry("JEFE_ARMADO", Set.of("VIEW_DASHBOARD", "VIEW_AREA_WORK", "ACTION_AREA_PROGRESS", "VIEW_PRODUCTS", "VIEW_PRODUCT_CATALOG", "VIEW_WORK_CENTERS", "VIEW_OPERATIONS")),
-            Map.entry("JEFE_ALMACEN", Set.of("VIEW_DASHBOARD", "VIEW_INVENTORY", "VIEW_INPUT_SETS", "VIEW_INPUT_TYPES", "VIEW_MEASURE_UNITS", "VIEW_INVENTORY_OUTPUTS", "VIEW_WAREHOUSE_REQUISITIONS", "VIEW_WAREHOUSE_RECEIPTS", "VIEW_KARDEX", "VIEW_PURCHASES", "VIEW_ASSISTED_PROCUREMENT", "VIEW_PRODUCTS", "VIEW_PRODUCT_CATALOG", "ACTION_STOCK_ADJUSTMENTS", "VIEW_PRODUCTION_ORDERS", "ACTION_PRODUCTION_MATERIAL_ISSUE", "VIEW_FINISHED_GOODS")),
+            Map.entry("JEFE_ALMACEN", Set.of("VIEW_DASHBOARD", "VIEW_INVENTORY", "VIEW_INPUT_SETS", "VIEW_INPUT_TYPES", "VIEW_MEASURE_UNITS", "VIEW_INVENTORY_OUTPUTS", "VIEW_WAREHOUSE_REQUISITIONS", "VIEW_WAREHOUSE_RECEIPTS", "VIEW_KARDEX", "VIEW_PURCHASES", "VIEW_ASSISTED_PROCUREMENT", "VIEW_CFDI_INVOICES", "VIEW_PRODUCTS", "VIEW_PRODUCT_CATALOG", "ACTION_STOCK_ADJUSTMENTS", "VIEW_PRODUCTION_ORDERS", "ACTION_PRODUCTION_MATERIAL_ISSUE", "VIEW_FINISHED_GOODS")),
             Map.entry("JEFE_LOGISTICA", Set.of("VIEW_DASHBOARD", "VIEW_INVENTORY", "VIEW_INPUT_SETS", "VIEW_INVENTORY_OUTPUTS", "VIEW_KARDEX", "VIEW_PRODUCTS", "VIEW_PRODUCT_CATALOG", "VIEW_FINISHED_GOODS", "VIEW_SALES_ORDERS")),
             Map.entry("TECNICO", BASIC_CODES),
             Map.entry("AYUDANTE_GENERAL", BASIC_CODES),
