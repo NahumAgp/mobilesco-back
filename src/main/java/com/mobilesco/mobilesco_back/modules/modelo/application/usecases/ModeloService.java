@@ -8,8 +8,9 @@
 package com.mobilesco.mobilesco_back.modules.modelo.application.usecases;
 
 import java.io.IOException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import java.util.LinkedHashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -1204,13 +1205,13 @@ public class ModeloService {
     private Map<String, Map<String, Boolean>> leerMarcasCostoInicial(String valor) {
         if (valor == null || valor.isBlank()) return Map.of();
         try { return COSTO_JSON.readValue(valor, new TypeReference<>() {}); }
-        catch (IOException e) { throw new IllegalStateException("Marcas de costo inicial inválidas", e); }
+        catch (JacksonException e) { throw new IllegalStateException("Marcas de costo inicial inválidas", e); }
     }
 
     private String escribirMarcasCostoInicial(Map<String, Map<String, Boolean>> marcas) {
         if (marcas == null || marcas.isEmpty()) return null;
         try { return COSTO_JSON.writeValueAsString(marcas); }
-        catch (IOException e) { throw new BadRequestException("Marcas de costo inicial inválidas"); }
+        catch (JacksonException e) { throw new BadRequestException("Marcas de costo inicial inválidas"); }
     }
 
     private void sincronizarMarcasCostoInicialVariantes(ModeloModel modelo, NivelModel nivel,
