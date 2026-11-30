@@ -65,6 +65,23 @@ class OrdenProduccionServiceTest {
         assertThat(respuesta.getFolio()).isEqualTo("OP-"+LocalDate.now().getYear()+"-00123");
     }
 
+    @Test void colorDeEstructuraUsaNegroPorDefectoYRespetaElCapturado(){
+        var silla=ProductoModel.builder().id(10L).sku("SP-01").nombre("Silla profesional").activo(true).build();
+        var mesa=ProductoModel.builder().id(11L).sku("MM-01").nombre("Mesa maestro").activo(true).build();
+        var conColor=new OrdenProduccionRequestDTO.Partida();
+        conColor.setProductoId(10L); conColor.setCantidad(BigDecimal.TEN); conColor.setColorEstructura("  gris ");
+        var sinColor=new OrdenProduccionRequestDTO.Partida();
+        sinColor.setProductoId(11L); sinColor.setCantidad(BigDecimal.ONE);
+        var request=new OrdenProduccionRequestDTO(); request.setPartidas(List.of(conColor,sinColor));
+        when(productoRepository.findById(10L)).thenReturn(Optional.of(silla));
+        when(productoRepository.findById(11L)).thenReturn(Optional.of(mesa));
+        doAnswer(i->{ OrdenProduccionModel o=i.getArgument(0); o.setId(1L); return o; }).when(ordenRepository).saveAndFlush(any());
+
+        var partidas=service.crear(request,"user@test.mx").getPartidas();
+
+        assertThat(partidas).extracting("sku","colorEstructura").containsExactly(tuple("SP-01","GRIS"),tuple("MM-01","NEGRO"));
+    }
+
     @Test void rechazaCotizacionQueNoEstaAceptada(){
         var cot=CotizacionModel.builder().id(7L).estado(EstadoCotizacion.ENVIADA).build();
         when(cotizacionRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(cot));

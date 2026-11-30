@@ -19,5 +19,6 @@ public class OrdenProduccionRequestDTO {
     public static class Partida {
         @NotNull private Long productoId;
         @NotNull @DecimalMin(value="1") @Digits(integer=10, fraction=0) private BigDecimal cantidad;
+        @Size(max=60) private String colorEstructura;
     }
 }

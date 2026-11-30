@@ -39,6 +39,7 @@ import lombok.RequiredArgsConstructor;
 
 @Service @RequiredArgsConstructor
 public class OrdenProduccionService {
+    static final String COLOR_ESTRUCTURA_DEFAULT="NEGRO";
     private static final BigDecimal CIEN = new BigDecimal("100");
     private final OrdenProduccionRepository ordenRepository;
     private final OrdenProduccionOperacionRepository operacionOrdenRepository;
@@ -96,6 +97,7 @@ public class OrdenProduccionService {
             .fechaInicioProgramada(dto.getFechaInicioProgramada()).fechaCompromiso(dto.getFechaCompromiso())
             .observaciones(limpiar(dto.getObservaciones())).creadoPor(usuario).actualizadoPor(usuario).build();
         reemplazarPartidas(orden,dto.getPartidas());
+        aplicarColorEstructura(orden,dto.getPartidas());
         ordenRepository.saveAndFlush(orden);
         orden.setFolio("OP-"+LocalDate.now().getYear()+"-"+String.format("%05d",orden.getId()));
         return mapear(ordenRepository.save(orden));
@@ -110,6 +112,7 @@ public class OrdenProduccionService {
         orden.setFechaInicioProgramada(dto.getFechaInicioProgramada());
         orden.setFechaCompromiso(dto.getFechaCompromiso()); orden.setObservaciones(limpiar(dto.getObservaciones())); orden.setActualizadoPor(usuario);
         if(orden.getOrigen()==OrigenOrdenProduccion.MANUAL) sincronizarPartidas(orden,dto.getPartidas());
+        aplicarColorEstructura(orden,dto.getPartidas());
         return mapear(ordenRepository.save(orden));
     }
 
@@ -367,20 +370,29 @@ public class OrdenProduccionService {
             if(!Boolean.TRUE.equals(p.getActivo())) throw new ValidationException("El producto "+p.getSku()+" está inactivo");
             if(item.getCantidad()==null||item.getCantidad().signum()<=0||item.getCantidad().stripTrailingZeros().scale()>0) throw new ValidationException("La cantidad planeada debe ser un número entero mayor a cero");
             OrdenProduccionDetalleModel detalle=existentes.get(item.getProductoId());
-            if(detalle==null) detalle=OrdenProduccionDetalleModel.builder().orden(orden).producto(p).cantidadTerminada(BigDecimal.ZERO.setScale(3)).build();
+            if(detalle==null) detalle=OrdenProduccionDetalleModel.builder().orden(orden).producto(p).colorEstructura(COLOR_ESTRUCTURA_DEFAULT).cantidadTerminada(BigDecimal.ZERO.setScale(3)).build();
             detalle.setSkuSnapshot(p.getSku()); detalle.setNombreSnapshot(p.getNombre()); detalle.setCantidadPlaneada(item.getCantidad().setScale(3)); nuevas.add(detalle);
         }
         orden.getDetalles().clear(); orden.getDetalles().addAll(nuevas);
     }
+    /** Color de estructura capturado por partida; si no se envía, se conserva el actual. */
+    private void aplicarColorEstructura(OrdenProduccionModel orden,List<OrdenProduccionRequestDTO.Partida> partidas){
+        if(partidas==null)return;
+        Map<Long,String> colores=new HashMap<>();
+        partidas.stream().filter(x->x.getProductoId()!=null&&x.getColorEstructura()!=null)
+            .forEach(x->colores.put(x.getProductoId(),limpiar(x.getColorEstructura())));
+        orden.getDetalles().forEach(d->{ Long productoId=d.getProducto().getId();
+            if(colores.containsKey(productoId)) d.setColorEstructura(colores.get(productoId)==null?null:colores.get(productoId).toUpperCase(Locale.ROOT)); });
+    }
     private void agregarPartida(OrdenProduccionModel orden,ProductoModel p,BigDecimal cantidad){
         if(cantidad==null||cantidad.signum()<=0||cantidad.stripTrailingZeros().scale()>0) throw new ValidationException("La cantidad planeada debe ser un número entero mayor a cero");
-        orden.getDetalles().add(OrdenProduccionDetalleModel.builder().orden(orden).producto(p).skuSnapshot(p.getSku()).nombreSnapshot(p.getNombre())
+        orden.getDetalles().add(OrdenProduccionDetalleModel.builder().orden(orden).producto(p).skuSnapshot(p.getSku()).nombreSnapshot(p.getNombre()).colorEstructura(COLOR_ESTRUCTURA_DEFAULT)
             .cantidadPlaneada(cantidad.setScale(3)).cantidadTerminada(BigDecimal.ZERO.setScale(3)).build());
     }
     private void agregarPartida(OrdenProduccionModel orden,ProductoModel p,BigDecimal cantidad,PedidoVentaDetalleModel pedidoDetalle){
         if(cantidad==null||cantidad.signum()<=0||cantidad.stripTrailingZeros().scale()>0) throw new ValidationException("La cantidad planeada debe ser un número entero mayor a cero");
         orden.getDetalles().add(OrdenProduccionDetalleModel.builder().orden(orden).producto(p).pedidoVentaDetalle(pedidoDetalle)
-            .skuSnapshot(p.getSku()).nombreSnapshot(p.getNombre()).cantidadPlaneada(cantidad.setScale(3))
+            .skuSnapshot(p.getSku()).nombreSnapshot(p.getNombre()).colorEstructura(COLOR_ESTRUCTURA_DEFAULT).cantidadPlaneada(cantidad.setScale(3))
             .cantidadTerminada(BigDecimal.ZERO.setScale(3)).build());
     }
     private void actualizarPedidoVenta(OrdenProduccionModel orden,String usuario){
@@ -428,7 +440,7 @@ public class OrdenProduccionService {
     private String nombreCliente(ClienteModel c){if(c==null)return null;if(c.getNombreComercial()!=null&&!c.getNombreComercial().isBlank())return c.getNombreComercial();if(c.getRazonSocial()!=null&&!c.getRazonSocial().isBlank())return c.getRazonSocial();return c.getNombre();}
     private OrdenProduccionResponseDTO mapear(OrdenProduccionModel o){
         var partidas=o.getDetalles().stream().map(d->OrdenProduccionResponseDTO.Partida.builder().id(d.getId()).productoId(d.getProducto().getId()).pedidoVentaDetalleId(d.getPedidoVentaDetalle()==null?null:d.getPedidoVentaDetalle().getId()).sku(d.getSkuSnapshot()).nombre(d.getNombreSnapshot())
-            .cantidadPlaneada(d.getCantidadPlaneada()).cantidadTerminada(d.getCantidadTerminada()).porcentajeAvance(porcentaje(d.getCantidadTerminada(),d.getCantidadPlaneada())).build()).toList();
+            .cantidadPlaneada(d.getCantidadPlaneada()).cantidadTerminada(d.getCantidadTerminada()).porcentajeAvance(porcentaje(d.getCantidadTerminada(),d.getCantidadPlaneada())).colorEstructura(d.getColorEstructura()).build()).toList();
         var insumos=o.getInsumos().stream().map(i->{BigDecimal existencia=bd(i.getInsumo().getStockActual()),pendiente=i.getCantidadRequerida().subtract(i.getCantidadSurtida());
             BigDecimal apartado=Optional.ofNullable(i.getCantidadApartada()).orElse(BigDecimal.ZERO), apartadoGlobal=bd(i.getInsumo().getStockApartado());
             BigDecimal disponibleGeneral=existencia.subtract(apartadoGlobal).max(BigDecimal.ZERO), disponibleOrden=disponibleGeneral.add(apartado).min(existencia);
