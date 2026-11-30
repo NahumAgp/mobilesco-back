@@ -27,7 +27,6 @@ import com.mobilesco.mobilesco_back.dto.common.PageResponseDTO;
 import com.mobilesco.mobilesco_back.modules.imagen.infrastructure.in.api.dtos.ImagenResponseDTO;
 import com.mobilesco.mobilesco_back.modules.costoindirecto.application.usecases.CostoIndirectoService;
 import com.mobilesco.mobilesco_back.modules.costoindirecto.infrastructure.in.api.dtos.CifResumenDTO;
-import com.mobilesco.mobilesco_back.modules.insumo.domain.models.InsumoModel;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ProductoCostoIndirectoDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ProductoOperacionResponseDTO;
 import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.ResourceNotFoundException;
@@ -38,7 +37,6 @@ import com.mobilesco.mobilesco_back.modules.linea.domain.models.LineaModel;
 import com.mobilesco.mobilesco_back.modules.material.domain.models.MaterialModel;
 import com.mobilesco.mobilesco_back.modules.nivel.domain.models.NivelModel;
 import com.mobilesco.mobilesco_back.modules.producto.domain.models.ProductoInsumoModel;
-import com.mobilesco.mobilesco_back.modules.producto.domain.models.ProductoOperacionModel;
 import com.mobilesco.mobilesco_back.modules.color.infrastructure.out.persistence.repositories.ColorRepository;
 import com.mobilesco.mobilesco_back.modules.cotizacion.infrastructure.out.persistence.repositories.CotizacionRepository;
 import com.mobilesco.mobilesco_back.modules.material.infrastructure.out.persistence.repositories.MaterialRepository;
@@ -959,37 +957,8 @@ public class ProductoService {
         }
     }
 
-    private double obtenerCostoCotizacionValido(InsumoModel insumo) {
-        double costoCotizacion = obtenerCostoCotizacionOpcional(insumo);
-        if (costoCotizacion <= 0) {
-            String nombre = insumo != null && insumo.getNombre() != null ? insumo.getNombre() : "insumo sin nombre";
-            throw new ValidationException("Faltan costos de cotizacion para: " + nombre);
-        }
-        return costoCotizacion;
-    }
-
-    private double obtenerCostoCotizacionOpcional(InsumoModel insumo) {
-        return insumo != null && insumo.getCostoCotizacion() != null ? insumo.getCostoCotizacion() : 0.0;
-    }
-
     private double nz(Double value) {
         return value == null ? 0.0 : value;
-    }
-
-    private double calcularTiempoTotalActual(ProductoOperacionModel productoOperacion) {
-        if (productoOperacion == null || productoOperacion.getOperacion() == null) {
-            return 0.0;
-        }
-        return Math.max(0, productoOperacion.getCantidad() == null ? 0 : productoOperacion.getCantidad())
-                * Math.max(0.0, nz(productoOperacion.getOperacion().getTiempoOperacion()));
-    }
-
-    private double calcularImporteActividadActual(ProductoOperacionModel productoOperacion) {
-        if (productoOperacion == null || productoOperacion.getOperacion() == null) {
-            return 0.0;
-        }
-        return calcularTiempoTotalActual(productoOperacion)
-                * Math.max(0.0, nz(productoOperacion.getOperacion().getCostoMinuto()));
     }
 
     private List<ProductoCostoIndirectoDTO> construirDetalleCif(

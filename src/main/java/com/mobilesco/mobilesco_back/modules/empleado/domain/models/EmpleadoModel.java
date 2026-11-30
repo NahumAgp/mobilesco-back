@@ -54,6 +54,9 @@ public class EmpleadoModel {
     @Column(length = 20)
     private String telefono;
 
+    @Column(length = 190)
+    private String email;
+
     // =========================
     // INFO PERSONAL
     // =========================

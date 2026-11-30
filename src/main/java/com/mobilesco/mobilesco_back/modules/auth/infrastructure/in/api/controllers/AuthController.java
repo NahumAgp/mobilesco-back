@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.mobilesco.mobilesco_back.modules.auth.application.usecases.AuthService;
+import com.mobilesco.mobilesco_back.modules.auth.application.usecases.PasswordRecoveryService;
 import com.mobilesco.mobilesco_back.config.ApiPaths;
 import com.mobilesco.mobilesco_back.modules.auth.infrastructure.in.api.dtos.MeResponseDTO;
 import com.mobilesco.mobilesco_back.modules.auth.infrastructure.in.api.dtos.RegistroInvitacionRequestDTO;
@@ -31,21 +32,27 @@ public class AuthController {
 
     private final AuthService authService;
     private final AccesoService accesoService;
+    private final PasswordRecoveryService passwordRecoveryService;
     private final RefreshTokenCookieService cookieService;
     private final boolean legacyResponseEnabled;
 
     public AuthController(
             AuthService authService,
             AccesoService accesoService,
+            PasswordRecoveryService passwordRecoveryService,
             RefreshTokenCookieService cookieService,
             @Value("${security.refresh-token.legacy-response-enabled:false}") boolean legacyResponseEnabled) {
         this.authService = authService;
         this.accesoService = accesoService;
+        this.passwordRecoveryService = passwordRecoveryService;
         this.cookieService = cookieService;
         this.legacyResponseEnabled = legacyResponseEnabled;
     }
 
     public record LoginRequest(@NotBlank String email, @NotBlank String password) {}
+    public record GoogleLoginRequest(@NotBlank String idToken) {}
+    public record RecoveryRequest(@NotBlank String email) {}
+    public record ResetPasswordRequest(@NotBlank String token, @NotBlank @jakarta.validation.constraints.Size(min = 8, max = 120) String password) {}
     public record RefreshRequest(String refreshToken) {}
     public record LogoutRequest(String refreshToken) {}
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -58,6 +65,25 @@ public class AuthController {
         AuthService.TokenPair tokens = authService.login(request.email(), request.password());
         cookieService.set(response, tokens.refreshToken());
         return tokenResponse(tokens);
+    }
+
+    @PostMapping("/google")
+    public ResponseEntity<TokenResponse> google(@Valid @RequestBody GoogleLoginRequest request, HttpServletResponse response) {
+        AuthService.TokenPair tokens = authService.loginGoogle(request.idToken());
+        cookieService.set(response, tokens.refreshToken());
+        return tokenResponse(tokens);
+    }
+
+    @PostMapping("/password-recovery")
+    public ResponseEntity<Void> requestRecovery(@Valid @RequestBody RecoveryRequest request) {
+        passwordRecoveryService.request(request.email());
+        return ResponseEntity.accepted().build();
+    }
+
+    @PostMapping("/password-reset")
+    public ResponseEntity<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        passwordRecoveryService.reset(request.token(), request.password());
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/register")

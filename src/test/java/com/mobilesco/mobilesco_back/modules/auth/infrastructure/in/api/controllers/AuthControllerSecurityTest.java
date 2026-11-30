@@ -16,6 +16,7 @@ import org.springframework.security.access.AccessDeniedException;
 
 import com.mobilesco.mobilesco_back.modules.auth.application.usecases.AccesoService;
 import com.mobilesco.mobilesco_back.modules.auth.application.usecases.AuthService;
+import com.mobilesco.mobilesco_back.modules.auth.application.usecases.PasswordRecoveryService;
 import com.mobilesco.mobilesco_back.modules.auth.infrastructure.in.api.security.RefreshTokenCookieService;
 
 import jakarta.servlet.http.Cookie;
@@ -73,6 +74,7 @@ class AuthControllerSecurityTest {
         return new AuthController(
                 authService,
                 mock(AccesoService.class),
+                mock(PasswordRecoveryService.class),
                 new RefreshTokenCookieService("refresh_token", "XSRF-TOKEN", true, "Lax", 30),
                 legacy);
     }

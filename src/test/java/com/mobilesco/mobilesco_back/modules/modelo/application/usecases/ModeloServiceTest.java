@@ -214,8 +214,8 @@ class ModeloServiceTest {
                         .desperdicioPorcentaje(5.0)
                         .build()));
 
-        ArgumentCaptor<List<ProductoInsumoModel>> eliminados = ArgumentCaptor.forClass(List.class);
-        ArgumentCaptor<List<ProductoInsumoModel>> guardados = ArgumentCaptor.forClass(List.class);
+        ArgumentCaptor<List<ProductoInsumoModel>> eliminados = ArgumentCaptor.captor();
+        ArgumentCaptor<List<ProductoInsumoModel>> guardados = ArgumentCaptor.captor();
         verify(productoInsumoRepository).deleteAll(eliminados.capture());
         verify(productoInsumoRepository).saveAll(guardados.capture());
 
@@ -249,8 +249,8 @@ class ModeloServiceTest {
                         .cantidad(2)
                         .build()));
 
-        ArgumentCaptor<List<ProductoOperacionModel>> eliminadas = ArgumentCaptor.forClass(List.class);
-        ArgumentCaptor<List<ProductoOperacionModel>> guardadas = ArgumentCaptor.forClass(List.class);
+        ArgumentCaptor<List<ProductoOperacionModel>> eliminadas = ArgumentCaptor.captor();
+        ArgumentCaptor<List<ProductoOperacionModel>> guardadas = ArgumentCaptor.captor();
         verify(productoOperacionRepository).deleteAll(eliminadas.capture());
         verify(productoOperacionRepository).saveAll(guardadas.capture());
 

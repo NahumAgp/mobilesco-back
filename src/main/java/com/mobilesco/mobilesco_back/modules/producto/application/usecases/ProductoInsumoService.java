@@ -325,7 +325,4 @@ public class ProductoInsumoService {
             .build();
 }
 
-private Double obtenerCostoCotizacionOpcional(InsumoModel insumo) {
-    return insumo != null && insumo.getCostoCotizacion() != null ? insumo.getCostoCotizacion() : 0.0;
-}
 }

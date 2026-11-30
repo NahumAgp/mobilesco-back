@@ -1,7 +1,6 @@
 package com.mobilesco.mobilesco_back.modules.empleado.application.usecases;
 
 import java.time.LocalDate;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -9,7 +8,6 @@ import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -23,7 +21,6 @@ import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.NotFou
 import com.mobilesco.mobilesco_back.modules.areatrabajo.domain.models.AreaTrabajoModel;
 import com.mobilesco.mobilesco_back.modules.areatrabajo.infrastructure.out.persistence.repositories.AreaTrabajoRepository;
 import com.mobilesco.mobilesco_back.modules.empleado.domain.models.EmpleadoModel;
-import com.mobilesco.mobilesco_back.modules.auth.domain.models.EstadoCuentaUsuario;
 import com.mobilesco.mobilesco_back.modules.auth.domain.models.RolModel;
 import com.mobilesco.mobilesco_back.modules.auth.domain.models.UsuarioModel;
 import com.mobilesco.mobilesco_back.modules.auth.domain.models.RefreshTokenModel;
@@ -46,20 +43,17 @@ public class EmpleadoService {
     private final AreaTrabajoRepository areaTrabajoRepository;
     private final UsuarioRepository userRepository;
     private final RefreshTokenRepository refreshTokenRepository;
-    private final PasswordEncoder passwordEncoder;
 
     public EmpleadoService(
             EmpleadoRepository empleadoRepository,
             AreaTrabajoRepository areaTrabajoRepository,
             UsuarioRepository userRepository,
-            RefreshTokenRepository refreshTokenRepository,
-            PasswordEncoder passwordEncoder
+            RefreshTokenRepository refreshTokenRepository
     ) {
         this.empleadoRepository = empleadoRepository;
         this.areaTrabajoRepository = areaTrabajoRepository;
         this.userRepository = userRepository;
         this.refreshTokenRepository = refreshTokenRepository;
-        this.passwordEncoder = passwordEncoder;
     }
 
     // =====================================================
@@ -87,12 +81,8 @@ public class EmpleadoService {
         // 🔹 Buscar usuario ligado
         UsuarioModel usuario = userRepository.findByEmpleado(empleado).orElse(null);
 
-        if (usuario != null) {
-            dto.setCorreo(usuario.getEmail());
-            dto.setTieneCuenta(true);
-        } else {
-            dto.setTieneCuenta(false);
-        }
+        dto.setCorreo(empleado.getEmail() != null ? empleado.getEmail() : usuario == null ? null : usuario.getEmail());
+        dto.setTieneCuenta(usuario != null);
 
         return dto;
     }
@@ -115,21 +105,14 @@ public class EmpleadoService {
         empleado.setApellidoPaterno(dto.getApellidoPaterno());
         empleado.setApellidoMaterno(dto.getApellidoMaterno());
         empleado.setTelefono(dto.getTelefono());
+        empleado.setEmail(normalizarEmailContacto(dto.getEmail()));
         if (dto.getFechaNacimiento() != null && !dto.getFechaNacimiento().isBlank()) {
             empleado.setFechaNacimiento(LocalDate.parse(dto.getFechaNacimiento()));
         }
         empleado.setAreaTrabajo(resolverArea(dto.getAreaId()));
         empleado.setActivo(true);
 
-        EmpleadoModel empleadoGuardado = empleadoRepository.save(empleado);
-
-        boolean traeCuenta = dto.getEmail() != null && !dto.getEmail().isBlank();
-
-        if (traeCuenta) {
-            crearCuentaEmpleadoSinRoles(empleadoGuardado, dto.getEmail());
-        }
-
-        return mapToResponseDTO(empleadoGuardado);
+        return mapToResponseDTO(empleadoRepository.save(empleado));
     }
 
     // =====================================================
@@ -230,6 +213,12 @@ public class EmpleadoService {
         existente.setApellidoPaterno(dto.getApellidoPaterno());
         existente.setApellidoMaterno(dto.getApellidoMaterno());
         existente.setTelefono(dto.getTelefono());
+        String nuevoEmail = normalizarEmailContacto(dto.getEmail());
+        UsuarioModel cuenta = userRepository.findByEmpleado(existente).orElse(null);
+        if (cuenta != null && nuevoEmail != null && !cuenta.getEmail().equalsIgnoreCase(nuevoEmail)) {
+            throw new BadRequestException("El correo de acceso se administra desde Usuarios.");
+        }
+        existente.setEmail(nuevoEmail);
 
         if (dto.getFechaNacimiento() != null && !dto.getFechaNacimiento().isBlank()) {
             existente.setFechaNacimiento(LocalDate.parse(dto.getFechaNacimiento()));
@@ -246,55 +235,11 @@ public class EmpleadoService {
             existente.setActivo(dto.getActivo());
         }
 
-        EmpleadoModel guardado = empleadoRepository.save(existente);
-
-        boolean traeCuenta = dto.getEmail() != null && !dto.getEmail().isBlank();
-
-        UsuarioModel usuario = userRepository.findByEmpleado(guardado).orElse(null);
-
-        if (usuario == null && traeCuenta) {
-            crearCuentaEmpleadoSinRoles(guardado, dto.getEmail());
-        }
-
-        if (usuario != null) {
-
-            // actualizar email solo si viene
-            if (dto.getEmail() != null && !dto.getEmail().isBlank()) {
-
-                userRepository.findByEmail(dto.getEmail())
-                        .filter(u -> !u.getId().equals(usuario.getId()))
-                        .ifPresent(u -> { throw new BadRequestException("Ese correo ya está registrado."); });
-
-                usuario.setEmail(dto.getEmail());
-            }
-
-            // actualizar password solo si viene
-            if (dto.getPassword() != null && !dto.getPassword().isBlank()) {
-                usuario.setPasswordHash(passwordEncoder.encode(dto.getPassword()));
-            }
-
-            userRepository.save(usuario);
-        }
-
-        return mapToResponseDTO(guardado);
+        return mapToResponseDTO(empleadoRepository.save(existente));
     }
 
-    private UsuarioModel crearCuentaEmpleadoSinRoles(EmpleadoModel empleado, String email) {
-        String emailNormalizado = email.trim().toLowerCase(Locale.ROOT);
-
-        userRepository.findByEmail(emailNormalizado)
-                .ifPresent(u -> { throw new BadRequestException("Ese correo ya está registrado."); });
-
-        UsuarioModel user = new UsuarioModel();
-        user.setEmail(emailNormalizado);
-        user.setPasswordHash(passwordEncoder.encode(java.util.UUID.randomUUID().toString()));
-        user.setEnabled(false);
-        user.setLocked(true);
-        user.setEstadoCuenta(EstadoCuentaUsuario.PENDING);
-        user.setEmpleado(empleado);
-        user.setRoles(new HashSet<>());
-
-        return userRepository.save(user);
+    private String normalizarEmailContacto(String email) {
+        return email == null || email.isBlank() ? null : email.trim().toLowerCase(Locale.ROOT);
     }
 
     private AreaTrabajoModel resolverArea(Long areaId) {

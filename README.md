@@ -1,5 +1,11 @@
 # mobilesco-back
 
+## Empleados, acceso y recuperación
+
+- `POST /api/v1/empleados` registra el expediente y su correo de contacto sin crear un usuario. El acceso se concede mediante una invitación vinculada al `empleadoId` y un rol, desde la ficha del empleado o Usuarios.
+- Las contraseñas ya no se cambian desde la ficha del empleado. `POST /api/v1/auth/password-recovery` solicita un enlace por correo y `POST /api/v1/auth/password-reset` lo consume una sola vez (30 minutos). La solicitud responde igual para correos existentes e inexistentes. Configura `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `PASSWORD_RESET_FROM` y `PASSWORD_RESET_BASE_URL` (URL pública del frontend). Sin SMTP configurado, el endpoint responde 503.
+- Para Google, crea un cliente OAuth **Web application** en Google Cloud, configura sus orígenes JavaScript autorizados, y usa el mismo ID en `GOOGLE_CLIENT_ID` del backend y `VITE_GOOGLE_CLIENT_ID` del frontend. En Docker Compose, `GOOGLE_CLIENT_ID` se propaga a ambos. Google solo permite iniciar sesión a usuarios activos ya autorizados; el primer acceso vincula el `sub` verificado. La recuperación de la contraseña de Google se hace en [Google Account Recovery](https://accounts.google.com/signin/recovery).
+
 Backend del ERP Mobilesco construido con Spring Boot.
 
 ## Comandos utiles
@@ -67,4 +73,4 @@ Endpoints principales:
 - Las instalaciones existentes requieren backup, preflight y un baseline controlado.
 - No edites una migracion aplicada ni uses `flyway repair` como rollback.
 
-Consulta [la guia operativa](../docs/database-migrations.md) antes de adoptar Flyway o desplegar una migracion.
+Consulta [la guia operativa](../Recursos/Doc/database-migrations.md) antes de adoptar Flyway o desplegar una migracion.

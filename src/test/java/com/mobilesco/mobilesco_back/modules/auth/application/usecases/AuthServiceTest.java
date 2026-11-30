@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.LockedException;
+import org.springframework.security.authentication.BadCredentialsException;
 
 import com.mobilesco.mobilesco_back.modules.auth.domain.models.EstadoCuentaUsuario;
 import com.mobilesco.mobilesco_back.modules.auth.domain.models.UsuarioModel;
@@ -28,6 +29,7 @@ class AuthServiceTest {
     private JwtService jwtService;
     private RefreshTokenService refreshTokenService;
     private AccesoService accesoService;
+    private GoogleIdentityService googleIdentityService;
     private AuthService service;
 
     @BeforeEach
@@ -36,12 +38,33 @@ class AuthServiceTest {
         jwtService = mock(JwtService.class);
         refreshTokenService = mock(RefreshTokenService.class);
         accesoService = mock(AccesoService.class);
+        googleIdentityService = mock(GoogleIdentityService.class);
         service = new AuthService(
                 mock(AuthenticationManager.class),
                 usuarioRepository,
                 jwtService,
                 refreshTokenService,
-                accesoService);
+                accesoService,
+                googleIdentityService);
+    }
+
+    @Test
+    void googleNoCreaUsuariosSinAccesoPrevio() {
+        when(googleIdentityService.verify("id-token"))
+                .thenReturn(new GoogleIdentityService.Identity("google-sub", "desconocido@example.com"));
+        assertThrows(BadCredentialsException.class, () -> service.loginGoogle("id-token"));
+        verifyNoInteractions(jwtService, refreshTokenService);
+    }
+
+    @Test
+    void googleRechazaCuentaSuspendida() {
+        UsuarioModel usuario = usuario(EstadoCuentaUsuario.SUSPENDED, false, true);
+        usuario.setEmail("empleado@example.com");
+        when(googleIdentityService.verify("id-token"))
+                .thenReturn(new GoogleIdentityService.Identity("google-sub", "empleado@example.com"));
+        when(usuarioRepository.findByEmail("empleado@example.com")).thenReturn(Optional.of(usuario));
+        assertThrows(DisabledException.class, () -> service.loginGoogle("id-token"));
+        verifyNoInteractions(jwtService, refreshTokenService);
     }
 
     @Test

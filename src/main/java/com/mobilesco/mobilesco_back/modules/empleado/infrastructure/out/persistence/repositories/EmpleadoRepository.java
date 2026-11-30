@@ -39,6 +39,12 @@ public interface EmpleadoRepository extends JpaRepository<EmpleadoModel, Long> {
 
     Optional<EmpleadoModel> findByTelefono(String telefono);
 
+    long countByActivo(Boolean activo);
+
+    @Override
+    @EntityGraph(attributePaths = "areaTrabajo")
+    List<EmpleadoModel> findAll(org.springframework.data.domain.Sort sort);
+
     @EntityGraph(attributePaths = "areaTrabajo")
     @Query("""
             SELECT e

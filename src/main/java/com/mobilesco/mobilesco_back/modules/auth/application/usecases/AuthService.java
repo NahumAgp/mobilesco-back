@@ -27,17 +27,20 @@ public class AuthService {
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
     private final AccesoService accesoService;
+    private final GoogleIdentityService googleIdentityService;
 
     public AuthService(AuthenticationManager authenticationManager,
                        UsuarioRepository userRepository,
                        JwtService jwtService,
                        RefreshTokenService refreshTokenService,
-                       AccesoService accesoService) {
+                       AccesoService accesoService,
+                       GoogleIdentityService googleIdentityService) {
         this.authenticationManager = authenticationManager;
         this.userRepository = userRepository;
         this.jwtService = jwtService;
         this.refreshTokenService = refreshTokenService;
         this.accesoService = accesoService;
+        this.googleIdentityService = googleIdentityService;
     }
 
     public TokenPair login(String email, String password) {
@@ -50,6 +53,8 @@ public class AuthService {
         UsuarioModel user = userRepository.findByEmail(normalizedEmail)
                 .orElseThrow(() -> new NotFoundException("Usuario no encontrado"));
 
+        validarCuentaActiva(user);
+
         user.setLastLoginAt(LocalDateTime.now());
         userRepository.save(user);
 
@@ -57,6 +62,28 @@ public class AuthService {
         String refresh = refreshTokenService.issue(user);
 
         return new TokenPair(access, refresh);
+    }
+
+    public TokenPair loginGoogle(String idToken) {
+        GoogleIdentityService.Identity identity = googleIdentityService.verify(idToken);
+        UsuarioModel user = userRepository.findByGoogleSubject(identity.subject())
+                .orElseGet(() -> userRepository.findByEmail(identity.email()).orElseThrow(
+                        () -> new org.springframework.security.authentication.BadCredentialsException("Cuenta sin acceso autorizado")));
+        validarCuentaActiva(user);
+        if (user.getEmpleado() != null && !Boolean.TRUE.equals(user.getEmpleado().getActivo())) {
+            throw new DisabledException("Empleado inactivo");
+        }
+        if (!user.getEmail().equalsIgnoreCase(identity.email())) {
+            throw new org.springframework.security.authentication.BadCredentialsException("La identidad de Google no coincide");
+        }
+        if (user.getGoogleSubject() != null && !user.getGoogleSubject().equals(identity.subject())) {
+            throw new org.springframework.security.authentication.BadCredentialsException("La cuenta ya está vinculada con otra identidad de Google");
+        }
+        user.setGoogleSubject(identity.subject());
+        user.setLastLoginAt(LocalDateTime.now());
+        userRepository.save(user);
+        return new TokenPair(jwtService.generateAccessToken(user, accesoService.obtenerPermisosEfectivos(user)),
+                refreshTokenService.issue(user));
     }
 
     public TokenPair refresh(String refreshToken) {
@@ -86,6 +113,9 @@ public class AuthService {
         }
         if (user.isLocked() || user.getEstadoCuenta() != EstadoCuentaUsuario.ACTIVE) {
             throw new LockedException("Cuenta bloqueada o no activa");
+        }
+        if (user.getEmpleado() != null && !Boolean.TRUE.equals(user.getEmpleado().getActivo())) {
+            throw new DisabledException("Empleado inactivo");
         }
     }
 

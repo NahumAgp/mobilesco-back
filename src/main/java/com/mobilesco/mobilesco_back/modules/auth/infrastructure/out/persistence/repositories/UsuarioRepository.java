@@ -16,8 +16,11 @@ import com.mobilesco.mobilesco_back.modules.auth.domain.models.UsuarioModel;
 
 public interface UsuarioRepository extends JpaRepository<UsuarioModel, Long> {
 
-    @EntityGraph(attributePaths = {"roles", "roles.permisos", "permisos"})
+    @EntityGraph(attributePaths = {"roles", "roles.permisos", "permisos", "empleado"})
     Optional<UsuarioModel> findByEmail(String email);
+
+    @EntityGraph(attributePaths = {"roles", "roles.permisos", "permisos", "empleado"})
+    Optional<UsuarioModel> findByGoogleSubject(String googleSubject);
 
     boolean existsByEmail(String email);
 
@@ -37,7 +40,7 @@ public interface UsuarioRepository extends JpaRepository<UsuarioModel, Long> {
     @Query("select u from UsuarioModel u join u.empleado e where e.areaTrabajo.id=:areaId and u.enabled=true and u.locked=false")
     List<UsuarioModel> findActivosPorArea(@Param("areaId") Long areaId);
 
-    @EntityGraph(attributePaths = {"roles", "roles.permisos", "permisos"})
+    @EntityGraph(attributePaths = {"roles", "roles.permisos", "permisos", "empleado"})
     @Query("select u from UsuarioModel u where u.id = :id")
     Optional<UsuarioModel> findOneWithAccessById(@Param("id") Long id);
 

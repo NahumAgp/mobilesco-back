@@ -2,9 +2,7 @@ package com.mobilesco.mobilesco_back.modules.empleado.application.usecases;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -13,11 +11,7 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
-import org.springframework.security.crypto.password.PasswordEncoder;
 
-import com.mobilesco.mobilesco_back.modules.auth.domain.models.EstadoCuentaUsuario;
-import com.mobilesco.mobilesco_back.modules.auth.domain.models.UsuarioModel;
 import com.mobilesco.mobilesco_back.modules.auth.infrastructure.out.persistence.repositories.RefreshTokenRepository;
 import com.mobilesco.mobilesco_back.modules.auth.infrastructure.out.persistence.repositories.UsuarioRepository;
 import com.mobilesco.mobilesco_back.modules.areatrabajo.infrastructure.out.persistence.repositories.AreaTrabajoRepository;
@@ -31,7 +25,6 @@ class EmpleadoServiceTest {
     private AreaTrabajoRepository areaTrabajoRepository;
     private UsuarioRepository usuarioRepository;
     private RefreshTokenRepository refreshTokenRepository;
-    private PasswordEncoder passwordEncoder;
     private EmpleadoService service;
 
     @BeforeEach
@@ -40,19 +33,17 @@ class EmpleadoServiceTest {
         areaTrabajoRepository = mock(AreaTrabajoRepository.class);
         usuarioRepository = mock(UsuarioRepository.class);
         refreshTokenRepository = mock(RefreshTokenRepository.class);
-        passwordEncoder = mock(PasswordEncoder.class);
 
         service = new EmpleadoService(
                 empleadoRepository,
                 areaTrabajoRepository,
                 usuarioRepository,
-                refreshTokenRepository,
-                passwordEncoder
+                refreshTokenRepository
         );
     }
 
     @Test
-    void creaEmpleadoConCuentaSinRolesAsignados() {
+    void creaEmpleadoConCorreoDeContactoSinCuenta() {
         EmpleadoCreateDTO dto = new EmpleadoCreateDTO();
         dto.setNombre("Ana");
         dto.setApellidoPaterno("Lopez");
@@ -69,32 +60,15 @@ class EmpleadoServiceTest {
         empleadoGuardado.setTelefono(dto.getTelefono());
         empleadoGuardado.setFechaNacimiento(LocalDate.parse(dto.getFechaNacimiento()));
         empleadoGuardado.setActivo(true);
+        empleadoGuardado.setEmail("ana@empresa.com");
 
         when(empleadoRepository.save(any(EmpleadoModel.class))).thenReturn(empleadoGuardado);
-        when(usuarioRepository.findByEmail("ana@empresa.com")).thenReturn(Optional.empty());
-        when(passwordEncoder.encode(anyString())).thenReturn("hash");
-
-        UsuarioModel usuarioConCuenta = new UsuarioModel();
-        usuarioConCuenta.setEmail("ana@empresa.com");
-        usuarioConCuenta.setEmpleado(empleadoGuardado);
-
-        when(usuarioRepository.save(any(UsuarioModel.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        when(usuarioRepository.findByEmpleado(any(EmpleadoModel.class))).thenReturn(Optional.of(usuarioConCuenta));
+        when(usuarioRepository.findByEmpleado(any(EmpleadoModel.class))).thenReturn(Optional.empty());
 
         var response = service.crear(dto);
 
-        ArgumentCaptor<UsuarioModel> usuarioCaptor = ArgumentCaptor.forClass(UsuarioModel.class);
-        org.mockito.Mockito.verify(usuarioRepository).save(usuarioCaptor.capture());
-
-        UsuarioModel usuarioGuardado = usuarioCaptor.getValue();
-
-        assertTrue(usuarioGuardado.getRoles().isEmpty(), "La cuenta debe guardarse sin roles");
-        assertEquals("ana@empresa.com", usuarioGuardado.getEmail());
-        assertEquals("hash", usuarioGuardado.getPasswordHash());
-        assertFalse(usuarioGuardado.isEnabled());
-        assertTrue(usuarioGuardado.isLocked());
-        assertEquals(EstadoCuentaUsuario.PENDING, usuarioGuardado.getEstadoCuenta());
+        org.mockito.Mockito.verify(usuarioRepository, org.mockito.Mockito.never()).save(any());
         assertEquals("ana@empresa.com", response.getCorreo());
-        assertTrue(response.getTieneCuenta());
+        assertFalse(response.getTieneCuenta());
     }
 }

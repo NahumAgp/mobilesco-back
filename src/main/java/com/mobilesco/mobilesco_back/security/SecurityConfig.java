@@ -60,6 +60,9 @@ public SecurityFilterChain filterChain(
         .authorizeHttpRequests(auth -> {
             auth.requestMatchers(
                     "/api/v1/auth/login",
+                    "/api/v1/auth/google",
+                    "/api/v1/auth/password-recovery",
+                    "/api/v1/auth/password-reset",
                     "/api/v1/auth/refresh",
                     "/api/v1/auth/logout",
                     "/api/v1/auth/register").permitAll();

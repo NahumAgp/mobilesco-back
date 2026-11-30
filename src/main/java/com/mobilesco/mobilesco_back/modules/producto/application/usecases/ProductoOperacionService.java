@@ -352,24 +352,4 @@ public class ProductoOperacionService {
                 .build();
     }
 
-    private double calcularTiempoTotalActual(ProductoOperacionModel po) {
-        if (po == null || po.getOperacion() == null) {
-            return 0.0;
-        }
-        int cantidad = po.getCantidad() == null ? 0 : Math.max(0, po.getCantidad());
-        double tiempoOperacion = po.getOperacion().getTiempoOperacion() == null
-                ? 0.0
-                : Math.max(0.0, po.getOperacion().getTiempoOperacion());
-        return cantidad * tiempoOperacion;
-    }
-
-    private double calcularImporteActividadActual(ProductoOperacionModel po) {
-        if (po == null || po.getOperacion() == null) {
-            return 0.0;
-        }
-        double costoMinuto = po.getOperacion().getCostoMinuto() == null
-                ? 0.0
-                : Math.max(0.0, po.getOperacion().getCostoMinuto());
-        return calcularTiempoTotalActual(po) * costoMinuto;
-    }
 }

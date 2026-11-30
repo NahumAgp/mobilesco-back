@@ -2,6 +2,7 @@ package com.mobilesco.mobilesco_back.modules.empleado.infrastructure.in.api.dtos
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Email;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -29,7 +30,7 @@ public class EmpleadoUpdateDTO {
 
     private Long areaId;
 
+    @Email
     private String email;
-    private String password;
 
 }

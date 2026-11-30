@@ -1,5 +1,6 @@
 HELP.md
 target/
+hs_err_pid*.log
 .mvn-home/
 .mvn/wrapper/maven-wrapper.jar
 !**/src/main/**/target/
