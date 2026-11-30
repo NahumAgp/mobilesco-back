@@ -23,6 +23,7 @@ public class ProductoOperacionResponseDTO {
     private Double tiempoOperacion;
     private Double costoMinutoOperacion;
     private String centroTrabajoNombre;
+    private String areaTrabajoNombre;   // Agrupa la mano de obra en la hoja de costos
     
     private Integer cantidad;
     private Double tiempoTotal;

@@ -24,6 +24,8 @@ public class ProductoInsumoResponseDTO {
     
     private Long insumoId;
     private String insumoNombre;
+    private String insumoCodigo;
+    private String tipoInsumo;          // Agrupa la hoja de costos (HERRERIA, PLASTICOS, ...)
     private boolean conjunto;
     private java.util.List<com.mobilesco.mobilesco_back.modules.insumo.infrastructure.in.api.dtos.ConjuntoInsumoDTO.Componente> componentes;
     private String insumoUnidad;

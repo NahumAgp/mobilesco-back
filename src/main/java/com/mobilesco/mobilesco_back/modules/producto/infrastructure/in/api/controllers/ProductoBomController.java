@@ -25,6 +25,9 @@ import com.mobilesco.mobilesco_back.config.ApiPaths;
 import com.mobilesco.mobilesco_back.modules.insumo.domain.models.InsumoModel;
 import com.mobilesco.mobilesco_back.modules.producto.domain.models.ProductoInsumoModel;
 import com.mobilesco.mobilesco_back.modules.producto.domain.models.ProductoOperacionModel;
+import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.AplicacionVariantesResponseDTO;
+import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.AplicarInsumosVariantesDTO;
+import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.AplicarOperacionesVariantesDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ProductoOperacionCreateDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ProductoOperacionResponseDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ProductoInsumoCreateDTO;
@@ -99,6 +102,13 @@ public class ProductoBomController {
         return ResponseEntity.ok(productoInsumoService.aplicarCantidadesMismoNivel(productoId, insumos));
     }
 
+    @PutMapping("/insumos/aplicar-variantes")
+    public ResponseEntity<AplicacionVariantesResponseDTO> aplicarInsumosAVariantes(
+            @PathVariable Long productoId,
+            @Valid @RequestBody AplicarInsumosVariantesDTO dto) {
+        return ResponseEntity.ok(productoInsumoService.aplicarAVariantes(productoId, dto));
+    }
+
     @DeleteMapping("/insumos/{insumoId}")
     public ResponseEntity<Void> eliminarInsumo(
             @PathVariable Long productoId,
@@ -151,6 +161,13 @@ public class ProductoBomController {
             @PathVariable Long productoId,
             @RequestBody List<@Valid ProductoOperacionCreateDTO> operaciones) {
         return ResponseEntity.ok(productoOperacionService.aplicarCantidadesMismoNivel(productoId, operaciones));
+    }
+
+    @PutMapping("/operaciones/aplicar-variantes")
+    public ResponseEntity<AplicacionVariantesResponseDTO> aplicarOperacionesAVariantes(
+            @PathVariable Long productoId,
+            @Valid @RequestBody AplicarOperacionesVariantesDTO dto) {
+        return ResponseEntity.ok(productoOperacionService.aplicarAVariantes(productoId, dto));
     }
 
     @PutMapping("/operaciones/reordenar")

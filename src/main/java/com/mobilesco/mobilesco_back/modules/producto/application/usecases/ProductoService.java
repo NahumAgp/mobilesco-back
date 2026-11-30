@@ -296,6 +296,8 @@ public class ProductoService {
                             .productoId(productoId)
                             .insumoId(pi.getInsumo().getId())
                             .insumoNombre(pi.getInsumo().getNombre())
+                            .insumoCodigo(pi.getInsumo().getCodigo())
+                            .tipoInsumo(pi.getInsumo().getTipoInsumo())
                             .conjunto(pi.getInsumo().isConjunto())
                             .componentes(com.mobilesco.mobilesco_back.modules.insumo.application.usecases.ConjuntoInsumoService.componentes(pi.getInsumo()))
                             .insumoUnidad(pi.getInsumo().getUnidadMedida().getSimbolo())
@@ -329,6 +331,9 @@ public class ProductoService {
                         .costoMinutoOperacion(po.getCostoMinutoVigente())
                         .centroTrabajoNombre(po.getOperacion().getCentroTrabajo() != null
                                 ? po.getOperacion().getCentroTrabajo().getNombre() : null)
+                        .areaTrabajoNombre(po.getOperacion().getCentroTrabajo() != null
+                                && po.getOperacion().getCentroTrabajo().getAreaTrabajo() != null
+                                ? po.getOperacion().getCentroTrabajo().getAreaTrabajo().getNombre() : null)
                         .cantidad(po.getCantidad())
                         .tiempoTotal(po.getTiempoTotalVigente())
                         .importeActividad(po.getImporteActividadVigente())

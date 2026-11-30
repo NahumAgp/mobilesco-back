@@ -15,6 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.mobilesco.mobilesco_back.dto.common.PageResponseDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.AplicacionOperacionesNivelResponseDTO;
+import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.AplicacionVariantesResponseDTO;
+import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.AplicarOperacionesVariantesDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ProductoOperacionCreateDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ProductoOperacionResponseDTO;
 import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.ResourceNotFoundException;
@@ -268,6 +270,86 @@ public class ProductoOperacionService {
                 .build();
     }
 
+    /**
+     * Copia cantidad y orden de las operaciones elegidas a las variantes destino.
+     * Sin {@code agregarFaltantes} solo actualiza operaciones que la variante ya tiene.
+     */
+    @Transactional
+    public AplicacionVariantesResponseDTO aplicarAVariantes(Long productoId, AplicarOperacionesVariantesDTO dto) {
+        Long productoIdValidado = validarProductoId(productoId);
+        ProductoModel origen = productoRepository.findById(productoIdValidado)
+                .orElseThrow(() -> new ResourceNotFoundException("Producto no encontrado"));
+        if (dto == null || dto.getOperaciones() == null || dto.getOperaciones().isEmpty()) {
+            throw new ValidationException("Elige al menos una operación");
+        }
+        List<ProductoModel> destinos = VariantesDestino.resolver(
+                productoRepository, origen, dto.getProductosDestinoIds());
+
+        Map<Long, ProductoOperacionCreateDTO> cantidades = new LinkedHashMap<>();
+        for (ProductoOperacionCreateDTO item : dto.getOperaciones()) {
+            if (cantidades.putIfAbsent(item.getOperacionId(), item) != null) {
+                throw new ValidationException("No se puede repetir la misma operación");
+            }
+        }
+        Map<Long, ProductoOperacionModel> operacionesOrigen = productoOperacionRepository
+                .findByProductoIdOrderByOrdenAsc(productoIdValidado)
+                .stream()
+                .collect(Collectors.toMap(item -> item.getOperacion().getId(), Function.identity(), (a, b) -> a));
+        for (Long operacionId : cantidades.keySet()) {
+            if (!operacionesOrigen.containsKey(operacionId)) {
+                throw new ValidationException("La operación " + operacionId + " no pertenece al producto de origen");
+            }
+        }
+
+        int actualizadas = 0;
+        int agregadas = 0;
+        int omitidas = 0;
+        for (ProductoModel destino : destinos) {
+            Map<Long, ProductoOperacionModel> operacionesDestino = new HashMap<>();
+            productoOperacionRepository.findByProductoIdOrderByOrdenAsc(destino.getId())
+                    .forEach(item -> operacionesDestino.putIfAbsent(item.getOperacion().getId(), item));
+
+            List<ProductoOperacionModel> guardar = new ArrayList<>();
+            for (Map.Entry<Long, ProductoOperacionCreateDTO> entry : cantidades.entrySet()) {
+                ProductoOperacionModel origenRenglon = operacionesOrigen.get(entry.getKey());
+                ProductoOperacionModel renglon = operacionesDestino.get(entry.getKey());
+                if (renglon == null) {
+                    if (!dto.isAgregarFaltantes()) {
+                        omitidas++;
+                        continue;
+                    }
+                    renglon = ProductoOperacionModel.builder()
+                            .producto(destino)
+                            .operacion(origenRenglon.getOperacion())
+                            .observaciones(origenRenglon.getObservaciones())
+                            .instruccionesTecnicas(origenRenglon.getInstruccionesTecnicas())
+                            .indicacionesCorte(origenRenglon.getIndicacionesCorte())
+                            .indicacionesDoblez(origenRenglon.getIndicacionesDoblez())
+                            .criteriosCalidad(origenRenglon.getCriteriosCalidad())
+                            .activo(true)
+                            .build();
+                    agregadas++;
+                } else {
+                    actualizadas++;
+                }
+                ProductoOperacionCreateDTO valores = entry.getValue();
+                renglon.setCantidad(valores.getCantidad());
+                renglon.setOrden(valores.getOrden() == null ? origenRenglon.getOrden() : valores.getOrden());
+                renglon.calcularTotales();
+                guardar.add(renglon);
+            }
+            productoOperacionRepository.saveAll(guardar);
+        }
+
+        return AplicacionVariantesResponseDTO.builder()
+                .productosActualizados(destinos.size())
+                .renglonesActualizados(actualizadas)
+                .renglonesAgregados(agregadas)
+                .renglonesOmitidos(omitidas)
+                .productosSku(destinos.stream().map(ProductoModel::getSku).sorted().toList())
+                .build();
+    }
+
     @Transactional
     public void reordenarOperaciones(Long productoId, List<Long> operacionesIdsEnOrden) {
         Long productoIdValidado = validarProductoId(productoId);
@@ -337,6 +419,9 @@ public class ProductoOperacionService {
                 .costoMinutoOperacion(po.getCostoMinutoVigente())
                 .centroTrabajoNombre(po.getOperacion().getCentroTrabajo() != null ? 
                     po.getOperacion().getCentroTrabajo().getNombre() : null)
+                .areaTrabajoNombre(po.getOperacion().getCentroTrabajo() != null
+                        && po.getOperacion().getCentroTrabajo().getAreaTrabajo() != null
+                        ? po.getOperacion().getCentroTrabajo().getAreaTrabajo().getNombre() : null)
                 .cantidad(po.getCantidad())
                 .tiempoTotal(po.getTiempoTotalVigente())
                 .importeActividad(po.getImporteActividadVigente())

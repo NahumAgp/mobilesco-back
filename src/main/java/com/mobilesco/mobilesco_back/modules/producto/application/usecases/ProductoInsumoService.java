@@ -20,6 +20,8 @@ import com.mobilesco.mobilesco_back.dto.common.PageResponseDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ProductoInsumoCreateDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ProductoInsumoResponseDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.AplicacionInsumosNivelResponseDTO;
+import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.AplicacionVariantesResponseDTO;
+import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.AplicarInsumosVariantesDTO;
 import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.ResourceNotFoundException;
 import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.ValidationException;
 import com.mobilesco.mobilesco_back.modules.insumo.domain.models.InsumoModel;
@@ -288,6 +290,80 @@ public class ProductoInsumoService {
                 .build();
     }
 
+    /**
+     * Copia cantidad y desperdicio de los insumos elegidos a las variantes destino.
+     * Sin {@code agregarFaltantes} solo actualiza insumos que la variante ya tiene, para no
+     * llevar insumos propios de un color (p. ej. la concha negra) a otra variante.
+     */
+    @Transactional
+    public AplicacionVariantesResponseDTO aplicarAVariantes(Long productoId, AplicarInsumosVariantesDTO dto) {
+        ProductoModel origen = productoRepository.findById(productoId)
+                .orElseThrow(() -> new ResourceNotFoundException("Producto no encontrado"));
+        if (dto == null || dto.getInsumos() == null || dto.getInsumos().isEmpty()) {
+            throw new ValidationException("Elige al menos un insumo");
+        }
+        List<ProductoModel> destinos = VariantesDestino.resolver(
+                productoRepository, origen, dto.getProductosDestinoIds());
+
+        Map<Long, ProductoInsumoCreateDTO> cantidades = new LinkedHashMap<>();
+        for (ProductoInsumoCreateDTO item : dto.getInsumos()) {
+            if (cantidades.putIfAbsent(item.getInsumoId(), item) != null) {
+                throw new ValidationException("No se puede repetir el mismo insumo");
+            }
+        }
+        Map<Long, ProductoInsumoModel> insumosOrigen = productoInsumoRepository.findByProductoId(productoId)
+                .stream()
+                .collect(Collectors.toMap(item -> item.getInsumo().getId(), Function.identity(), (a, b) -> a));
+        for (Long insumoId : cantidades.keySet()) {
+            if (!insumosOrigen.containsKey(insumoId)) {
+                throw new ValidationException("El insumo " + insumoId + " no pertenece al producto de origen");
+            }
+        }
+
+        int actualizados = 0;
+        int agregados = 0;
+        int omitidos = 0;
+        for (ProductoModel destino : destinos) {
+            Map<Long, ProductoInsumoModel> insumosDestino = new HashMap<>();
+            productoInsumoRepository.findByProductoId(destino.getId())
+                    .forEach(item -> insumosDestino.putIfAbsent(item.getInsumo().getId(), item));
+
+            List<ProductoInsumoModel> guardar = new ArrayList<>();
+            for (Map.Entry<Long, ProductoInsumoCreateDTO> entry : cantidades.entrySet()) {
+                ProductoInsumoModel renglon = insumosDestino.get(entry.getKey());
+                if (renglon == null) {
+                    if (!dto.isAgregarFaltantes()) {
+                        omitidos++;
+                        continue;
+                    }
+                    ProductoInsumoModel origenRenglon = insumosOrigen.get(entry.getKey());
+                    renglon = ProductoInsumoModel.builder()
+                            .producto(destino)
+                            .insumo(origenRenglon.getInsumo())
+                            .observaciones(origenRenglon.getObservaciones())
+                            .build();
+                    agregados++;
+                } else {
+                    actualizados++;
+                }
+                renglon.setCantidad(entry.getValue().getCantidad());
+                renglon.setDesperdicioPorcentaje(entry.getValue().getDesperdicioPorcentaje() == null
+                        ? 0.0
+                        : entry.getValue().getDesperdicioPorcentaje());
+                guardar.add(renglon);
+            }
+            productoInsumoRepository.saveAll(guardar);
+        }
+
+        return AplicacionVariantesResponseDTO.builder()
+                .productosActualizados(destinos.size())
+                .renglonesActualizados(actualizados)
+                .renglonesAgregados(agregados)
+                .renglonesOmitidos(omitidos)
+                .productosSku(destinos.stream().map(ProductoModel::getSku).sorted().toList())
+                .build();
+    }
+
     // =====================================================
     // MÉTODO PRIVADO DE MAPEO
     // =====================================================
@@ -310,6 +386,8 @@ public class ProductoInsumoService {
             .id(pi.getId())
             .insumoId(pi.getInsumo().getId())
             .insumoNombre(pi.getInsumo().getNombre())
+            .insumoCodigo(pi.getInsumo().getCodigo())
+            .tipoInsumo(pi.getInsumo().getTipoInsumo())
             .conjunto(pi.getInsumo().isConjunto())
             .componentes(com.mobilesco.mobilesco_back.modules.insumo.application.usecases.ConjuntoInsumoService.componentes(pi.getInsumo()))
             .insumoUnidad(pi.getInsumo().getUnidadMedida().getSimbolo())
