@@ -8,9 +8,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
@@ -26,6 +29,7 @@ import com.mobilesco.mobilesco_back.modules.salidainsumo.infrastructure.in.api.d
 import com.mobilesco.mobilesco_back.modules.salidainsumo.infrastructure.out.persistence.repositories.DetalleSalidaInsumoRepository;
 import com.mobilesco.mobilesco_back.modules.salidainsumo.infrastructure.out.persistence.repositories.SalidaInsumoRepository;
 import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.ValidationException;
+import com.mobilesco.mobilesco_back.modules.unidadmedida.domain.models.UnidadMedidaModel;
 
 class SalidaInsumoServiceValidacionTest {
     @Test
@@ -82,5 +86,53 @@ class SalidaInsumoServiceValidacionTest {
 
         verify(salidas, never()).save(any(SalidaInsumoModel.class));
         verify(insumos, never()).save(any());
+    }
+
+    @Test
+    void salidaSinExistenciaRequiereConfirmacionYRegistraSaldoNegativoEnKardex() {
+        SalidaInsumoRepository salidas = mock(SalidaInsumoRepository.class);
+        DetalleSalidaInsumoRepository detalles = mock(DetalleSalidaInsumoRepository.class);
+        InsumoRepository insumos = mock(InsumoRepository.class);
+        KardexService kardex = mock(KardexService.class);
+        SalidaInsumoService service = new SalidaInsumoService(salidas, detalles, insumos, kardex,
+                mock(UsuarioRepository.class), mock(StockMinimoNotificacionService.class));
+
+        InsumoModel insumo = new InsumoModel();
+        insumo.setId(5L);
+        insumo.setStockActual(0.0);
+        insumo.setStockApartado(0.0);
+        UnidadMedidaModel unidad = new UnidadMedidaModel();
+        unidad.setSimbolo("pza");
+        insumo.setUnidadMedida(unidad);
+        when(insumos.findByIdForUpdate(5L)).thenReturn(Optional.of(insumo));
+        when(salidas.saveAndFlush(any())).thenAnswer(invocation -> {
+            SalidaInsumoModel salida = invocation.getArgument(0);
+            salida.setId(7L);
+            return salida;
+        });
+        when(salidas.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(detalles.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(detalles.findBySalidaInsumoIdOrderByIdAsc(7L)).thenAnswer(invocation -> List.of());
+        when(kardex.calcularCostoPromedio(5L)).thenReturn(0.0);
+
+        DetalleSalidaInsumoCreateDTO detalle = new DetalleSalidaInsumoCreateDTO();
+        detalle.setInsumoId(5L);
+        detalle.setCantidad(3.0);
+        SalidaInsumoCreateDTO solicitud = new SalidaInsumoCreateDTO();
+        solicitud.setSolicitudId(UUID.randomUUID().toString());
+        solicitud.setTipoSalida("INDIRECTA");
+        solicitud.setResponsable("Almacén");
+        solicitud.setDetalles(List.of(detalle));
+
+        assertThrows(ValidationException.class, () -> service.crear(solicitud));
+        assertEquals(0.0, insumo.getStockActual());
+        verify(insumos, never()).save(any());
+
+        solicitud.setPermitirSaldoNegativo(true);
+        var respuesta = service.crear(solicitud);
+        assertEquals(-3.0, insumo.getStockActual());
+        assertEquals(true, respuesta.getPermitirSaldoNegativo());
+        verify(kardex).registrarSalidaAlmacen(eq(5L), eq(3.0), eq(0.0), eq(7L),
+                nullable(String.class), eq(0.0), eq(-3.0));
     }
 }

@@ -21,6 +21,7 @@ public class SalidaInsumoResponseDTO {
     private String observaciones;
     private String responsable;
     private String area;
+    private Boolean permitirSaldoNegativo;
     private Double cantidadTotal;
     private Boolean activo;
     private String usuario;

@@ -213,7 +213,8 @@ public class KardexService {
         insumo.exigirInsumoDirecto();
         if (cantidad == null || !Double.isFinite(cantidad) || cantidad <= 0
                 || stockAnterior == null || stockNuevo == null
-                || Math.abs(stockAnterior - cantidad - stockNuevo) > 0.000001 || stockNuevo < 0) {
+                || !Double.isFinite(stockAnterior) || !Double.isFinite(stockNuevo)
+                || Math.abs(stockAnterior - cantidad - stockNuevo) > 0.000001) {
             throw new ValidationException("La salida de almacén tiene un saldo o cantidad inválidos");
         }
         double costo = costoUnitario == null ? 0.0 : costoUnitario;

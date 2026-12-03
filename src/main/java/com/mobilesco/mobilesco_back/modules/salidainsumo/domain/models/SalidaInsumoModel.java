@@ -75,6 +75,10 @@ public class SalidaInsumoModel {
     @Column(name = "area", length = 120)
     private String area;
 
+    @Column(name = "permitir_saldo_negativo", nullable = false)
+    @Builder.Default
+    private Boolean permitirSaldoNegativo = false;
+
     @Column(name = "fecha_registro", nullable = false, updatable = false)
     private LocalDateTime fechaRegistro;
 

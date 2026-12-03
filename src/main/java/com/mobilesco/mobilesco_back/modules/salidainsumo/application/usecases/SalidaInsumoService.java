@@ -102,6 +102,7 @@ public class SalidaInsumoService {
                 .observaciones(dto.getObservaciones())
                 .responsable(dto.getResponsable() != null ? dto.getResponsable().trim() : null)
                 .area(normalizarTexto(dto.getArea()))
+                .permitirSaldoNegativo(dto.isPermitirSaldoNegativo())
                 .cantidadTotal(0.0)
                 .activo(true)
                 .usuario(obtenerUsuarioActual())
@@ -112,7 +113,7 @@ public class SalidaInsumoService {
 
         double cantidadTotal = 0.0;
         for (DetalleSalidaInsumoCreateDTO detalleDTO : dto.getDetalles()) {
-            DetalleSalidaInsumoModel detalle = procesarDetalle(salida, detalleDTO);
+            DetalleSalidaInsumoModel detalle = procesarDetalle(salida, detalleDTO, dto.isPermitirSaldoNegativo());
             salida.getDetalles().add(detalle);
             cantidadTotal += detalle.getCantidad();
         }
@@ -131,6 +132,7 @@ public class SalidaInsumoService {
         agregarCampo(datos, dto.getObservaciones());
         agregarCampo(datos, dto.getResponsable());
         agregarCampo(datos, dto.getArea());
+        agregarCampo(datos, Boolean.toString(dto.isPermitirSaldoNegativo()));
         dto.getDetalles().stream()
                 .sorted(java.util.Comparator.comparing(DetalleSalidaInsumoCreateDTO::getInsumoId))
                 .forEach(detalle -> {
@@ -244,7 +246,8 @@ public class SalidaInsumoService {
         log.info("Salida de insumos eliminada logicamente y stock revertido. ID: {}", id);
     }
 
-    private DetalleSalidaInsumoModel procesarDetalle(SalidaInsumoModel salida, DetalleSalidaInsumoCreateDTO dto) {
+    private DetalleSalidaInsumoModel procesarDetalle(SalidaInsumoModel salida, DetalleSalidaInsumoCreateDTO dto,
+            boolean permitirSaldoNegativo) {
         InsumoModel insumo = insumoRepository.findByIdForUpdate(dto.getInsumoId())
                 .orElseThrow(() -> new ResourceNotFoundException("Insumo no encontrado con id: " + dto.getInsumoId()));
         insumo.exigirInsumoDirecto();
@@ -254,9 +257,9 @@ public class SalidaInsumoService {
         Double stockApartado = insumo.getStockApartado() != null ? insumo.getStockApartado() : 0.0;
         Double stockDisponible = Math.max(0, stockAnterior - stockApartado);
 
-        if (stockDisponible < cantidad) {
+        if (stockDisponible < cantidad && !permitirSaldoNegativo) {
             throw new ValidationException(String.format(
-                    "Existencia disponible insuficiente para %s. Disponible: %.2f %s (apartado: %.2f), solicitado: %.2f %s",
+                    "Existencia disponible insuficiente para %s. Disponible: %.2f %s (apartado: %.2f), solicitado: %.2f %s. Confirma la salida sin existencia para continuar",
                     insumo.getNombre(),
                     stockDisponible,
                     insumo.getUnidadMedida().getSimbolo(),
@@ -349,6 +352,7 @@ public class SalidaInsumoService {
                 .observaciones(salida.getObservaciones())
                 .responsable(salida.getResponsable())
                 .area(salida.getArea())
+                .permitirSaldoNegativo(salida.getPermitirSaldoNegativo())
                 .cantidadTotal(salida.getCantidadTotal())
                 .activo(salida.getActivo())
                 .usuario(salida.getUsuario())

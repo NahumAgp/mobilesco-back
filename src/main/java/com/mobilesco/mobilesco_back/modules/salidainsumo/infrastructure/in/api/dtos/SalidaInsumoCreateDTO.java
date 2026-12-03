@@ -34,6 +34,9 @@ public class SalidaInsumoCreateDTO {
     @Size(max = 120, message = "El area no puede exceder 120 caracteres")
     private String area;
 
+    /** Confirmación explícita para registrar una salida que excede la existencia disponible. */
+    private boolean permitirSaldoNegativo;
+
     @NotEmpty(message = "Debe incluir al menos un detalle")
     @Valid
     private List<DetalleSalidaInsumoCreateDTO> detalles;
