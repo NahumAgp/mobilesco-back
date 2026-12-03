@@ -155,6 +155,7 @@ public class OrdenProduccionService {
         ordenRepository.saveAndFlush(orden); orden.setFolio("OP-"+LocalDate.now().getYear()+"-"+String.format("%05d",orden.getId()));
         pedido.setActualizadoPor(usuario); pedidoVentaRepository.save(pedido);
         alertaFaltantesPedidoService.notificarFaltantes(pedido.getId());
+        trabajoAreaService.notificarPorLiberar(orden);
         return mapear(ordenRepository.save(orden));
     }
 
@@ -351,6 +352,7 @@ public class OrdenProduccionService {
             boolean listo=pedido.getDetalles().stream().allMatch(d->d.getCantidadReservada().add(d.getCantidadEntregada()).compareTo(d.getCantidadSolicitada())>=0);
             pedido.setEstado(listo?EstadoPedidoVenta.LISTO:EstadoPedidoVenta.CONFIRMADO); pedido.setActualizadoPor(usuario); pedidoVentaRepository.save(pedido);
         }
+        trabajoAreaService.notificarCancelacion(orden);
         orden.setMotivoCancelacion(dto.getMotivo().trim()); orden.setActualizadoPor(usuario); return mapear(ordenRepository.save(orden));
     }
 
@@ -398,6 +400,7 @@ public class OrdenProduccionService {
     private void actualizarPedidoVenta(OrdenProduccionModel orden,String usuario){
         PedidoVentaModel pedido=orden.getPedidoVenta(); if(pedido==null)return;
         boolean listo=pedido.getDetalles().stream().allMatch(d->d.getCantidadReservada().add(d.getCantidadEntregada()).compareTo(d.getCantidadSolicitada())>=0);
+        if(listo&&pedido.getEstado()!=EstadoPedidoVenta.LISTO) trabajoAreaService.notificarPedidoListo(orden);
         pedido.setEstado(listo?EstadoPedidoVenta.LISTO:EstadoPedidoVenta.EN_PRODUCCION); pedido.setActualizadoPor(usuario); pedidoVentaRepository.save(pedido);
     }
     private ClienteModel cliente(Long id){ if(id==null)return null; ClienteModel c=clienteRepository.findById(id).orElseThrow(()->new ResourceNotFoundException("Cliente no encontrado")); if(!Boolean.TRUE.equals(c.getActivo()))throw new ValidationException("El cliente está inactivo"); return c; }

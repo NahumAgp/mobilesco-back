@@ -10,6 +10,7 @@ import com.mobilesco.mobilesco_back.dto.common.PageResponseDTO;
 import com.mobilesco.mobilesco_back.modules.cotizacion.domain.models.*;
 import com.mobilesco.mobilesco_back.modules.cotizacion.application.usecases.CotizacionService;
 import com.mobilesco.mobilesco_back.modules.cotizacion.infrastructure.in.api.dtos.CotizacionRequestDTO;
+import com.mobilesco.mobilesco_back.modules.cotizacion.infrastructure.in.api.dtos.CotizacionResponseDTO;
 import com.mobilesco.mobilesco_back.modules.cotizacion.infrastructure.out.persistence.repositories.CotizacionRepository;
 import com.mobilesco.mobilesco_back.modules.pedidoventa.domain.models.*;
 import com.mobilesco.mobilesco_back.modules.pedidoventa.infrastructure.in.api.dtos.PedidoVentaResponseDTO;
@@ -37,6 +38,17 @@ public class PedidoVentaService {
         Long cotizacionId = cotizacionService.crear(solicitud).getId();
         cotizacionService.cambiarEstado(cotizacionId, EstadoCotizacion.ACEPTADA);
         return convertirCotizacion(cotizacionId, null, usuario);
+    }
+
+    /** Al aceptar una cotización se crean, en la misma operación, su pedido y la orden de producción que haga falta. */
+    @Transactional
+    public CotizacionResponseDTO cambiarEstadoCotizacion(Long cotizacionId, EstadoCotizacion estado, String usuario) {
+        CotizacionResponseDTO cotizacion = cotizacionService.cambiarEstado(cotizacionId, estado);
+        if (estado != EstadoCotizacion.ACEPTADA) return cotizacion;
+        if (cotizacion.getClienteId() == null)
+            throw new ValidationException("Edita la cotización y asígnale un cliente antes de aceptarla");
+        convertirCotizacion(cotizacionId, null, usuario);
+        return cotizacionService.obtener(cotizacionId);
     }
 
     @Transactional(readOnly = true)
@@ -77,7 +89,7 @@ public class PedidoVentaService {
         pedido.setFolio("PV-" + LocalDate.now().getYear() + "-" + String.format("%05d", pedido.getId()));
         cotizacion.setEstado(EstadoCotizacion.COMPLETADA);
         cotizacionRepository.save(cotizacion);
-        return mapear(pedidoRepository.save(pedido));
+        return confirmar(pedido, usuario);
     }
 
     @Transactional
@@ -85,6 +97,10 @@ public class PedidoVentaService {
         PedidoVentaModel pedido = buscar(id);
         if (pedido.getEstado() != EstadoPedidoVenta.BORRADOR)
             throw new ValidationException("Sólo un pedido en borrador puede confirmarse");
+        return confirmar(pedido, usuario);
+    }
+
+    private PedidoVentaResponseDTO confirmar(PedidoVentaModel pedido, String usuario) {
         pedido.setEstado(EstadoPedidoVenta.CONFIRMADO);
         pedido.setActualizadoPor(usuario);
         inventarioService.reservarDisponibles(pedido);

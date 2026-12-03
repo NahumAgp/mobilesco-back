@@ -19,6 +19,8 @@ import com.mobilesco.mobilesco_back.config.ApiPaths;
 import com.mobilesco.mobilesco_back.modules.cotizacion.application.usecases.CotizacionService;
 import com.mobilesco.mobilesco_back.modules.cotizacion.application.usecases.CotizacionWhatsAppService;
 import com.mobilesco.mobilesco_back.modules.cotizacion.application.usecases.FleteService;
+import com.mobilesco.mobilesco_back.modules.pedidoventa.application.usecases.PedidoVentaService;
+import org.springframework.security.core.Authentication;
 import com.mobilesco.mobilesco_back.modules.cotizacion.domain.models.CotizacionModel;
 import com.mobilesco.mobilesco_back.modules.cotizacion.domain.models.EstadoCotizacion;
 import com.mobilesco.mobilesco_back.modules.cotizacion.infrastructure.in.api.dtos.*;
@@ -34,6 +36,7 @@ public class CotizacionController {
     private final CotizacionService cotizacionService;
     private final CotizacionWhatsAppService whatsAppService;
     private final FleteService fleteService;
+    private final PedidoVentaService pedidoVentaService;
 
     @PostMapping("/flete/cotizar")
     @PreAuthorize("hasAuthority('VIEW_QUOTES') and (hasAuthority('ACTION_QUOTES_CREATE') or hasAuthority('ACTION_QUOTES_EDIT'))")
@@ -137,8 +140,9 @@ public class CotizacionController {
     }
 
     @PatchMapping("/{id}/estado")
-    public CotizacionResponseDTO cambiarEstado(@PathVariable Long id, @RequestParam EstadoCotizacion estado) {
-        return cotizacionService.cambiarEstado(id, estado);
+    public CotizacionResponseDTO cambiarEstado(@PathVariable Long id, @RequestParam EstadoCotizacion estado,
+            Authentication auth) {
+        return pedidoVentaService.cambiarEstadoCotizacion(id, estado, auth.getName());
     }
 
     @DeleteMapping("/{id}")

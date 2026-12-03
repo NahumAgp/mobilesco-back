@@ -1,14 +1,20 @@
 package com.mobilesco.mobilesco_back.modules.ordenproduccion.application.usecases;
 
 import java.math.BigDecimal;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.temporal.TemporalAdjusters;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.Objects;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.mobilesco.mobilesco_back.modules.areatrabajo.domain.models.AreaTrabajoModel;
 import com.mobilesco.mobilesco_back.modules.auth.infrastructure.out.persistence.repositories.UsuarioRepository;
 import com.mobilesco.mobilesco_back.modules.ordenproduccion.domain.models.*;
 import com.mobilesco.mobilesco_back.modules.ordenproduccion.infrastructure.in.api.dtos.TrabajoAreaDTO;
@@ -20,34 +26,106 @@ import lombok.RequiredArgsConstructor;
 
 @Service @RequiredArgsConstructor
 public class TrabajoAreaService {
+    private static final String RUTA_AVANCES="/ordenes-produccion/avances";
+    private static final ZoneId PLANTA=ZoneId.of("America/Mexico_City");
+    private static final Set<String> SUPERVISION=Set.of("SUPERVISOR_PRODUCCION","ADMIN","DIRECTOR_GENERAL","SUBDIRECCION_ADMINISTRATIVA");
     private final UsuarioRepository usuarioRepository;
     private final OrdenProduccionRepository ordenRepository;
     private final OrdenProduccionOperacionRepository operacionRepository;
     private final OrdenProduccionAvanceOperacionRepository avanceRepository;
     private final NotificacionService notificacionService;
 
-    public void notificarLiberacion(OrdenProduccionModel orden) {
-        orden.getDetalles().stream().flatMap(d->d.getOperaciones().stream())
-            .map(OrdenProduccionOperacionModel::getAreaTrabajo).filter(java.util.Objects::nonNull)
-            .map(area->area.getId()).distinct().forEach(areaId->
-                usuarioRepository.findActivosPorArea(areaId).forEach(usuario->
-                    notificacionService.notificarUsuario(usuario,TipoNotificacion.ACCION_REQUERIDA,
-                        "Nueva orden de producción "+orden.getFolio(),
-                        "Hay trabajo nuevo para tu área en "+orden.getFolio(),
-                        "PRODUCCION","ORDEN_PRODUCCION",orden.getId(),"/produccion/mi-area")));
+    public void notificarPorLiberar(OrdenProduccionModel orden) {
+        notificarRoles(SUPERVISION,TipoNotificacion.ACCION_REQUERIDA,"Orden por liberar "+orden.getFolio(),
+                "Revisa "+orden.getFolio()+" y libérala para que las áreas empiecen a trabajar.",orden,"/ordenes-produccion/"+orden.getId());
     }
 
+    public void notificarLiberacion(OrdenProduccionModel orden) {
+        notificarAreas(orden,TipoNotificacion.ACCION_REQUERIDA,"Nueva orden de producción "+orden.getFolio(),
+                "Hay trabajo nuevo para tu área en "+orden.getFolio());
+        notificarRoles(Set.of("JEFE_ALMACEN"),TipoNotificacion.ACCION_REQUERIDA,"Material por surtir "+orden.getFolio(),
+                "Surte los insumos de "+orden.getFolio()+".",orden,"/ordenes-produccion/"+orden.getId());
+    }
+
+    public void notificarCancelacion(OrdenProduccionModel orden) {
+        notificarAreas(orden,TipoNotificacion.ALERTA,"Orden cancelada "+orden.getFolio(),
+                "Detén el trabajo de "+orden.getFolio()+": la orden se canceló.");
+    }
+
+    public void notificarPedidoListo(OrdenProduccionModel orden) {
+        String folio=orden.getPedidoVenta().getFolio();
+        notificarRoles(Set.of("JEFE_LOGISTICA","ASISTENTE_GERENCIAL","DIRECTOR_GENERAL","SUBDIRECCION_ADMINISTRATIVA"),
+                TipoNotificacion.EXITO,"Pedido listo "+folio,"El pedido "+folio+" está completo y listo para entregarse.",
+                orden,"/pedidos-venta?pedido="+orden.getPedidoVenta().getId());
+    }
+
+    private void notificarAreas(OrdenProduccionModel orden,TipoNotificacion tipo,String titulo,String mensaje) {
+        orden.getDetalles().stream().flatMap(d->d.getOperaciones().stream())
+            .map(OrdenProduccionOperacionModel::getAreaTrabajo).filter(Objects::nonNull)
+            .map(area->area.getId()).distinct().forEach(areaId->notificarArea(areaId,orden,tipo,titulo,mensaje));
+    }
+
+    private void notificarArea(Long areaId,OrdenProduccionModel orden,TipoNotificacion tipo,String titulo,String mensaje) {
+        usuarioRepository.findActivosPorArea(areaId).forEach(usuario->
+            notificacionService.notificarUsuarioSiNoExiste(usuario,tipo,titulo,mensaje,
+                "PRODUCCION","ORDEN_PRODUCCION",orden.getId(),RUTA_AVANCES));
+    }
+
+    private void notificarRoles(Set<String> roles,TipoNotificacion tipo,String titulo,String mensaje,
+            OrdenProduccionModel orden,String ruta) {
+        notificacionService.notificarRolesSiNoExiste(roles,tipo,titulo,mensaje,
+                "PRODUCCION","ORDEN_PRODUCCION",orden.getId(),ruta);
+    }
+
+    /** Avisa a quien sigue: la siguiente área o, en el último paso, quien registra el producto terminado. */
+    private void notificarSiguiente(OrdenProduccionModel orden,OrdenProduccionOperacionModel op) {
+        var detalle=op.getDetalle();
+        var siguiente=detalle.getOperaciones().stream().mapToInt(OrdenProduccionOperacionModel::getSecuencia)
+                .filter(secuencia->secuencia>op.getSecuencia()).min();
+        if(siguiente.isPresent()) {
+            detalle.getOperaciones().stream().filter(x->x.getSecuencia()==siguiente.getAsInt())
+                .filter(x->x.getAreaTrabajo()!=null && !x.getAreaTrabajo().getId().equals(op.getAreaTrabajo().getId()))
+                .filter(x->disponible(x).signum()>0)
+                .forEach(x->notificarArea(x.getAreaTrabajo().getId(),orden,TipoNotificacion.ACCION_REQUERIDA,
+                    "Piezas listas para "+x.getNombreSnapshot()+" "+orden.getFolio(),
+                    "Ya puedes trabajar "+detalle.getNombreSnapshot()+" en "+orden.getFolio()+"."));
+            return;
+        }
+        BigDecimal salida=detalle.getOperaciones().stream().filter(x->x.getSecuencia().equals(op.getSecuencia()))
+                .map(this::completada).min(Comparator.naturalOrder()).orElse(BigDecimal.ZERO);
+        if(salida.compareTo(detalle.getCantidadTerminada())>0)
+            notificarRoles(SUPERVISION,TipoNotificacion.ACCION_REQUERIDA,"Producto terminado por registrar "+orden.getFolio(),
+                "Las áreas terminaron piezas de "+detalle.getNombreSnapshot()+". Regístralas como producto terminado.",
+                orden,"/ordenes-produccion/"+orden.getId());
+    }
+
+    /** Con {@code todas} se consulta la planta completa; si no, sólo el área del usuario. */
     @Transactional(readOnly=true)
-    public List<TrabajoAreaDTO> listar(String email) {
-        Long areaId=areaUsuario(email);
-        return operacionRepository.findTrabajoActivoPorArea(areaId,
+    public List<TrabajoAreaDTO> listar(String email,boolean todas) {
+        return operacionRepository.findTrabajoActivo(todas?null:areaUsuario(email).getId(),
                 Set.of(EstadoOrdenProduccion.LIBERADA,EstadoOrdenProduccion.EN_PROCESO))
                 .stream().map(this::mapear).toList();
     }
 
+    @Transactional(readOnly=true)
+    public TrabajoAreaDTO.Resumen resumen(String email,boolean todas) {
+        AreaTrabajoModel area=todas?null:areaUsuario(email);
+        Long areaId=area==null?null:area.getId();
+        LocalDate hoy=LocalDate.now(PLANTA);
+        var recientes=avanceRepository.findRecientes(areaId,PageRequest.of(0,10)).stream().map(a->{
+            var op=a.getOperacionOrden();
+            return new TrabajoAreaDTO.Avance(a.getId(),op.getDetalle().getOrden().getFolio(),op.getDetalle().getNombreSnapshot(),
+                op.getNombreSnapshot(),op.getAreaNombreSnapshot(),a.getCantidad(),a.getUsuario(),a.getObservaciones(),a.getFechaRegistro().atZone(ZoneId.systemDefault()).toInstant());
+        }).toList();
+        return new TrabajoAreaDTO.Resumen(area==null?null:area.getNombre(),
+                avanceRepository.sumarDesde(areaId,inicioDelDia(hoy)),
+                avanceRepository.sumarDesde(areaId,inicioDelDia(hoy.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)))),
+                recientes);
+    }
+
     @Transactional
-    public TrabajoAreaDTO registrar(Long ordenId,Long operacionId,TrabajoAreaDTO.AvanceSolicitud solicitud,String email) {
-        Long areaId=areaUsuario(email);
+    public TrabajoAreaDTO registrar(Long ordenId,Long operacionId,TrabajoAreaDTO.AvanceSolicitud solicitud,String email,boolean todas) {
+        Long areaId=todas?null:areaUsuario(email).getId();
         String solicitudId;
         try { solicitudId=UUID.fromString(solicitud.solicitudId()).toString(); }
         catch(Exception ex) { throw new ValidationException("Identificador de avance inválido"); }
@@ -56,7 +134,7 @@ public class TrabajoAreaService {
         OrdenProduccionOperacionModel operacion=operacionRepository.findById(operacionId)
                 .orElseThrow(()->new ResourceNotFoundException("Operación de producción no encontrada"));
         if(!operacion.getDetalle().getOrden().getId().equals(ordenId)
-                || operacion.getAreaTrabajo()==null || !operacion.getAreaTrabajo().getId().equals(areaId))
+                || operacion.getAreaTrabajo()==null || (!todas && !operacion.getAreaTrabajo().getId().equals(areaId)))
             throw new ValidationException("La tarea no pertenece a tu área");
         var anterior=avanceRepository.findBySolicitudId(solicitudId);
         if(anterior.isPresent()) {
@@ -90,16 +168,22 @@ public class TrabajoAreaService {
                 .usuario(email).observaciones(solicitud.observaciones()).build());
         operacionRepository.save(operacion);
         ordenRepository.save(orden);
+        notificarSiguiente(orden,operacion);
         return mapear(operacion);
     }
 
-    private Long areaUsuario(String email) {
+    /** Medianoche en la planta, expresada en la hora del servidor, que guarda en UTC. */
+    private LocalDateTime inicioDelDia(LocalDate dia) {
+        return dia.atStartOfDay(PLANTA).withZoneSameInstant(ZoneId.systemDefault()).toLocalDateTime();
+    }
+
+    private AreaTrabajoModel areaUsuario(String email) {
         var usuario=usuarioRepository.findByEmail(email)
                 .orElseThrow(()->new ResourceNotFoundException("Usuario no encontrado"));
         if(usuario.getEmpleado()==null || usuario.getEmpleado().getAreaTrabajo()==null
                 || !Boolean.TRUE.equals(usuario.getEmpleado().getAreaTrabajo().getActivo()))
             throw new ValidationException("Tu usuario necesita un empleado con área de trabajo activa");
-        return usuario.getEmpleado().getAreaTrabajo().getId();
+        return usuario.getEmpleado().getAreaTrabajo();
     }
 
     private BigDecimal completada(OrdenProduccionOperacionModel op) {

@@ -12,14 +12,28 @@ import lombok.RequiredArgsConstructor;
 
 @RestController @RequiredArgsConstructor
 @RequestMapping(ApiPaths.ORDENES_PRODUCCION+"/mi-area")
-@PreAuthorize("hasAuthority('VIEW_AREA_WORK')")
+@PreAuthorize("hasAuthority('VIEW_AREA_WORK') or hasAuthority('VIEW_PRODUCTION_ORDERS')")
 public class TrabajoAreaController {
     private final TrabajoAreaService service;
-    @GetMapping public List<TrabajoAreaDTO> listar(Authentication auth){return service.listar(auth.getName());}
+    @GetMapping public List<TrabajoAreaDTO> listar(Authentication auth){
+        return service.listar(auth.getName(),todaLaPlanta(auth));
+    }
+    @GetMapping("/resumen") public TrabajoAreaDTO.Resumen resumen(Authentication auth){
+        return service.resumen(auth.getName(),todaLaPlanta(auth));
+    }
     @PostMapping("/{ordenId}/operaciones/{operacionId}/avances")
-    @PreAuthorize("hasAuthority('VIEW_AREA_WORK') and hasAuthority('ACTION_AREA_PROGRESS')")
+    @PreAuthorize("(hasAuthority('VIEW_AREA_WORK') and hasAuthority('ACTION_AREA_PROGRESS')) or (hasAuthority('VIEW_PRODUCTION_ORDERS') and hasAuthority('ACTION_PRODUCTION_PROGRESS'))")
     public TrabajoAreaDTO registrar(@PathVariable Long ordenId,@PathVariable Long operacionId,
             @Valid @RequestBody TrabajoAreaDTO.AvanceSolicitud dto,Authentication auth){
-        return service.registrar(ordenId,operacionId,dto,auth.getName());
+        return service.registrar(ordenId,operacionId,dto,auth.getName(),
+                todaLaPlanta(auth));
+    }
+    /** Supervisión y almacén ven toda la planta; cada jefe ve sólo su área. */
+    private boolean todaLaPlanta(Authentication auth){
+        return tiene(auth,"VIEW_PRODUCTION_ORDERS")
+                && (tiene(auth,"ACTION_PRODUCTION_PROGRESS") || !tiene(auth,"VIEW_AREA_WORK"));
+    }
+    private boolean tiene(Authentication auth,String permiso){
+        return auth.getAuthorities().stream().anyMatch(a->permiso.equals(a.getAuthority()));
     }
 }

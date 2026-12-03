@@ -2,6 +2,7 @@ package com.mobilesco.mobilesco_back.modules.ordenproduccion.infrastructure.in.a
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.Instant;
 import java.util.List;
 import jakarta.validation.constraints.*;
 
@@ -15,6 +16,9 @@ public record TrabajoAreaDTO(
     LocalDate fechaCompromiso, List<Material> materiales
 ) {
     public record Material(String codigo, String nombre, String unidad, BigDecimal cantidadRequerida) {}
+    public record Resumen(String area, BigDecimal piezasHoy, BigDecimal piezasSemana, List<Avance> recientes) {}
+    public record Avance(Long id, String ordenFolio, String producto, String operacion, String area,
+                         BigDecimal cantidad, String usuario, String observaciones, Instant fecha) {}
     public record AvanceSolicitud(@NotBlank String solicitudId,
                                   @NotNull @DecimalMin("0.001") @Digits(integer=11, fraction=3) BigDecimal cantidad,
                                   @Size(max=500) String observaciones) {}

@@ -23,7 +23,8 @@ class CotizacionReporteExcelTest {
     @Test
     void exportaCotizacionesConImporteNumerico() throws Exception {
         var cotizaciones = mock(CotizacionService.class);
-        var controlador = new CotizacionController(cotizaciones, mock(CotizacionWhatsAppService.class), mock(FleteService.class));
+        var controlador = new CotizacionController(cotizaciones, mock(CotizacionWhatsAppService.class), mock(FleteService.class),
+                mock(com.mobilesco.mobilesco_back.modules.pedidoventa.application.usecases.PedidoVentaService.class));
         var item = CotizacionResponseDTO.builder().folio("COT-2026-00007")
                 .clienteNombre("Colegio Norte").fechaEmision(LocalDate.of(2026, 11, 23))
                 .fechaVencimiento(LocalDate.of(2026, 12, 8)).estado(EstadoCotizacion.PENDIENTE)

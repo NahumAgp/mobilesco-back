@@ -57,7 +57,8 @@ class PedidoVentaServiceTest {
         var respuesta = service.convertirCotizacion(7L, null, "ventas@mobilesco.mx");
 
         assertThat(respuesta.getFolio()).endsWith("-00015");
-        assertThat(respuesta.getEstado()).isEqualTo("BORRADOR");
+        assertThat(respuesta.getEstado()).isEqualTo("CONFIRMADO");
+        verify(ordenProduccionService).crearDesdePedido(eq(15L), any(), eq("ventas@mobilesco.mx"));
         assertThat(respuesta.getDetalles()).singleElement().satisfies(detalle -> {
             assertThat(detalle.getSku()).isEqualTo("SILLA-01");
             assertThat(detalle.getCantidadSolicitada()).isEqualByComparingTo("2.000");
@@ -93,7 +94,7 @@ class PedidoVentaServiceTest {
 
         assertThat(solicitud.getEstado()).isEqualTo(EstadoCotizacion.PENDIENTE);
         assertThat(pedido.getFolio()).endsWith("-00015");
-        assertThat(pedido.getEstado()).isEqualTo("BORRADOR");
+        assertThat(pedido.getEstado()).isEqualTo("CONFIRMADO");
         assertThat(cotizacion.getEstado()).isEqualTo(EstadoCotizacion.COMPLETADA);
         verify(cotizacionService).cambiarEstado(7L, EstadoCotizacion.ACEPTADA);
     }
@@ -106,6 +107,16 @@ class PedidoVentaServiceTest {
                 .isInstanceOf(com.mobilesco.mobilesco_back.modules.shared.application.exceptions.ValidationException.class)
                 .hasMessageContaining("cliente");
         verifyNoInteractions(cotizacionService);
+    }
+
+    @Test
+    void noAceptaCotizacionSinCliente() {
+        when(cotizacionService.cambiarEstado(7L, EstadoCotizacion.ACEPTADA))
+                .thenReturn(CotizacionResponseDTO.builder().id(7L).estado(EstadoCotizacion.ACEPTADA).build());
+
+        assertThatThrownBy(() -> service.cambiarEstadoCotizacion(7L, EstadoCotizacion.ACEPTADA, "ventas@mobilesco.mx"))
+                .hasMessageContaining("cliente");
+        verify(pedidoRepository, never()).saveAndFlush(any());
     }
 
     @Test

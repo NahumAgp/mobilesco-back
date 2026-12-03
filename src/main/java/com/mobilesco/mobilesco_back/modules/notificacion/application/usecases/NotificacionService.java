@@ -1,6 +1,8 @@
 package com.mobilesco.mobilesco_back.modules.notificacion.application.usecases;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Set;
 
@@ -45,6 +47,24 @@ public class NotificacionService {
         }
         notificacionRepository.save(crear(
                 destinatario, tipo, titulo, mensaje, modulo, entidadTipo, entidadId, ruta));
+    }
+
+    /** No repite el aviso mientras el usuario tenga uno igual sin leer. */
+    @Transactional
+    public void notificarUsuarioSiNoExiste(
+            UsuarioModel destinatario,
+            TipoNotificacion tipo,
+            String titulo,
+            String mensaje,
+            String modulo,
+            String entidadTipo,
+            Long entidadId,
+            String ruta) {
+        if (destinatario != null && !notificacionRepository
+                .existsByDestinatarioIdAndEntidadTipoAndEntidadIdAndTituloAndLeidaFalse(
+                        destinatario.getId(), entidadTipo, entidadId, titulo)) {
+            notificarUsuario(destinatario, tipo, titulo, mensaje, modulo, entidadTipo, entidadId, ruta);
+        }
     }
 
     @Transactional
@@ -177,9 +197,14 @@ public class NotificacionService {
                 .entidadId(notificacion.getEntidadId())
                 .ruta(notificacion.getRuta())
                 .leida(notificacion.getLeida())
-                .fechaCreacion(notificacion.getFechaCreacion())
-                .fechaLectura(notificacion.getFechaLectura())
+                .fechaCreacion(instante(notificacion.getFechaCreacion()))
+                .fechaLectura(instante(notificacion.getFechaLectura()))
                 .build();
+    }
+
+    /** Con zona horaria, para que cada navegador muestre su hora local. */
+    private Instant instante(LocalDateTime fecha) {
+        return fecha == null ? null : fecha.atZone(ZoneId.systemDefault()).toInstant();
     }
 
     private String limpiar(String value) {

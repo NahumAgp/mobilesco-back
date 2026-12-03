@@ -10,9 +10,9 @@ public interface OrdenProduccionOperacionRepository extends JpaRepository<OrdenP
     @Query("""
         select x from OrdenProduccionOperacionModel x
         join fetch x.detalle d join fetch d.orden o
-        where x.areaTrabajo.id=:areaId and o.estado in :estados
+        where x.areaTrabajo is not null and (:areaId is null or x.areaTrabajo.id=:areaId) and o.estado in :estados
         order by o.fechaCompromiso asc, o.id asc, x.secuencia asc
         """)
-    List<OrdenProduccionOperacionModel> findTrabajoActivoPorArea(@Param("areaId") Long areaId,
+    List<OrdenProduccionOperacionModel> findTrabajoActivo(@Param("areaId") Long areaId,
             @Param("estados") Set<EstadoOrdenProduccion> estados);
 }
