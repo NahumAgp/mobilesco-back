@@ -61,7 +61,7 @@ public SecurityFilterChain filterChain(
         .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(auth -> {
             // La peticion original ya se autorizo; los despachos ASYNC (cierre de
-            // SseEmitter en /tablero/eventos) y ERROR no traen el JWT procesado.
+            // SseEmitter en /eventos) y ERROR no traen el JWT procesado.
             auth.dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll();
             auth.requestMatchers(
                     "/api/v1/auth/login",

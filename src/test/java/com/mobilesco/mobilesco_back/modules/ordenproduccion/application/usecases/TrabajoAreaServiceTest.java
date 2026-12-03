@@ -46,46 +46,66 @@ class TrabajoAreaServiceTest {
                 .secuencia(2).repeticionesPlaneadas(10).estado(EstadoOperacionProduccion.PENDIENTE).cantidadCompletada(BigDecimal.ZERO).build();
         partida.getOperaciones().add(anterior); partida.getOperaciones().add(actual);
         lenient().when(ordenes.findByIdForUpdate(5L)).thenReturn(Optional.of(orden));
-        lenient().when(operaciones.findById(11L)).thenReturn(Optional.of(actual));
+        lenient().when(operaciones.findOrdenIds(any())).thenReturn(java.util.List.of(5L));
+        lenient().when(operaciones.findByOrdenForUpdate(5L)).thenAnswer(i->partida.getOperaciones());
         return actual;
+    }
+
+    private TrabajoAreaDTO.Registro registro(Object... operacionYCantidad) {
+        var avances=new java.util.ArrayList<TrabajoAreaDTO.Cantidad>();
+        for(int i=0;i<operacionYCantidad.length;i+=2)
+            avances.add(new TrabajoAreaDTO.Cantidad((Long)operacionYCantidad[i],new BigDecimal((String)operacionYCantidad[i+1])));
+        return new TrabajoAreaDTO.Registro(UUID.randomUUID().toString(),null,avances);
+    }
+
+    private OrdenProduccionOperacionModel agregarPaso(OrdenProduccionOperacionModel actual,AreaTrabajoModel area) {
+        var siguiente=OrdenProduccionOperacionModel.builder().id(12L).detalle(actual.getDetalle()).areaTrabajo(area)
+                .nombreSnapshot("Pintar").secuencia(3).repeticionesPlaneadas(10).estado(EstadoOperacionProduccion.PENDIENTE)
+                .cantidadCompletada(BigDecimal.ZERO).build();
+        actual.getDetalle().getOperaciones().add(siguiente);
+        return siguiente;
     }
 
     @Test void noPermiteAdelantarMasPiezasQueLasRecibidas() {
         var actual=preparar();
-        var solicitud=new TrabajoAreaDTO.AvanceSolicitud(UUID.randomUUID().toString(),new BigDecimal("5.000"),null);
-        assertThatThrownBy(()->service.registrar(5L,11L,solicitud,"jefe@empresa.mx",false))
-                .isInstanceOf(ValidationException.class).hasMessageContaining("4.000");
+        assertThatThrownBy(()->service.registrar(registro(11L,"5"),"jefe@empresa.mx",false))
+                .isInstanceOf(ValidationException.class).hasMessageContaining("Soldar").hasMessageContaining("registrar 4 ");
         assertThat(actual.getCantidadCompletada()).isZero();
         verify(avances,never()).save(any());
     }
 
-    @Test void reintentoNoDuplicaAvanceYConservaIdentidad() {
+    @Test void registraVariosPasosEnCadenaAunqueLleguenDesordenados() {
         var actual=preparar();
-        String solicitudId=UUID.randomUUID().toString();
-        var solicitud=new TrabajoAreaDTO.AvanceSolicitud(solicitudId,new BigDecimal("3.000"),"Lote A");
-        when(avances.findBySolicitudId(solicitudId)).thenReturn(Optional.empty()).thenAnswer(i->{
-            var evento=OrdenProduccionAvanceOperacionModel.builder().operacionOrden(actual)
-                    .solicitudId(solicitudId).cantidad(new BigDecimal("3.000")).usuario("jefe@empresa.mx")
-                    .observaciones("Lote A").build();
-            return Optional.of(evento);
-        });
-        var primera=service.registrar(5L,11L,solicitud,"jefe@empresa.mx",false);
-        var segunda=service.registrar(5L,11L,solicitud,"jefe@empresa.mx",false);
-        assertThat(primera.cantidadCompletada()).isEqualByComparingTo("3.000");
-        assertThat(segunda.cantidadCompletada()).isEqualByComparingTo("3.000");
+        var siguiente=agregarPaso(actual,actual.getAreaTrabajo());
+
+        service.registrar(registro(12L,"2",11L,"4"),"jefe@empresa.mx",false);
+
+        assertThat(actual.getCantidadCompletada()).isEqualByComparingTo("4");
+        assertThat(siguiente.getCantidadCompletada()).isEqualByComparingTo("2");
+        assertThatThrownBy(()->service.registrar(registro(12L,"3"),"jefe@empresa.mx",false))
+                .hasMessageContaining("Pintar").hasMessageContaining("registrar 2 ");
+    }
+
+    @Test void reintentoNoDuplicaAvance() {
+        var actual=preparar();
+        var guardados=new java.util.HashMap<String,OrdenProduccionAvanceOperacionModel>();
+        when(avances.save(any())).thenAnswer(i->{ OrdenProduccionAvanceOperacionModel a=i.getArgument(0); guardados.put(a.getSolicitudId(),a); return a; });
+        when(avances.findBySolicitudId(any())).thenAnswer(i->Optional.ofNullable(guardados.get(i.getArgument(0))));
+        var solicitud=registro(11L,"3");
+        service.registrar(solicitud,"jefe@empresa.mx",false);
+        service.registrar(solicitud,"jefe@empresa.mx",false);
+        assertThat(actual.getCantidadCompletada()).isEqualByComparingTo("3");
         verify(avances,times(1)).save(any());
     }
 
     @Test void avisaALaSiguienteAreaCuandoRecibePiezas() {
         var actual=preparar();
         var pintura=new AreaTrabajoModel(); pintura.setId(2L); pintura.setNombre("Pintura"); pintura.setActivo(true);
-        actual.getDetalle().getOperaciones().add(OrdenProduccionOperacionModel.builder().id(12L).detalle(actual.getDetalle())
-                .areaTrabajo(pintura).nombreSnapshot("Pintar").secuencia(3).estado(EstadoOperacionProduccion.PENDIENTE)
-                .cantidadCompletada(BigDecimal.ZERO).build());
+        agregarPaso(actual,pintura);
         var pintor=new UsuarioModel();
         when(usuarios.findActivosPorArea(2L)).thenReturn(java.util.List.of(pintor));
 
-        service.registrar(5L,11L,new TrabajoAreaDTO.AvanceSolicitud(UUID.randomUUID().toString(),BigDecimal.ONE,null),"jefe@empresa.mx",false);
+        service.registrar(registro(11L,"1"),"jefe@empresa.mx",false);
 
         verify(notificaciones).notificarUsuarioSiNoExiste(eq(pintor),any(),contains("Pintar"),any(),any(),any(),eq(5L),any());
     }
@@ -94,8 +114,8 @@ class TrabajoAreaServiceTest {
         var actual=preparar();
         var otra=new AreaTrabajoModel(); otra.setId(9L); otra.setActivo(true);
         actual.setAreaTrabajo(otra);
-        var solicitud=new TrabajoAreaDTO.AvanceSolicitud(UUID.randomUUID().toString(),BigDecimal.ONE,null);
-        assertThatThrownBy(()->service.registrar(5L,11L,solicitud,"jefe@empresa.mx",false)).hasMessageContaining("no pertenece");
-        assertThat(service.registrar(5L,11L,solicitud,"supervisor@empresa.mx",true).cantidadCompletada()).isEqualByComparingTo("1");
+        assertThatThrownBy(()->service.registrar(registro(11L,"1"),"jefe@empresa.mx",false)).hasMessageContaining("no pertenece");
+        assertThat(service.registrar(registro(11L,"1"),"supervisor@empresa.mx",true)).singleElement()
+                .satisfies(t->assertThat(t.cantidadCompletada()).isEqualByComparingTo("1"));
     }
 }

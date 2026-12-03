@@ -16,13 +16,13 @@ public interface OrdenProduccionRepository extends JpaRepository<OrdenProduccion
     Optional<OrdenProduccionModel> findFirstByPedidoVentaIdAndEstadoNotOrderByIdDesc(
         Long pedidoVentaId, EstadoOrdenProduccion estado);
     @Query("""
-        select distinct o from OrdenProduccionModel o left join o.detalles d
+        select distinct o from OrdenProduccionModel o left join o.detalles d left join o.cliente c
         where (:estado is null or o.estado=:estado) and (:origen is null or o.origen=:origen)
         and (:desde is null or o.fechaInicioProgramada>=:desde) and (:hasta is null or o.fechaInicioProgramada<=:hasta)
         and (:texto is null or lower(o.folio) like lower(concat('%',:texto,'%'))
              or lower(d.nombreSnapshot) like lower(concat('%',:texto,'%'))
              or lower(d.skuSnapshot) like lower(concat('%',:texto,'%'))
-             or lower(coalesce(o.cliente.nombre,'')) like lower(concat('%',:texto,'%')))
+             or lower(coalesce(c.nombre,'')) like lower(concat('%',:texto,'%')))
         """)
     Page<OrdenProduccionModel> buscar(@Param("estado") EstadoOrdenProduccion estado, @Param("origen") OrigenOrdenProduccion origen,
         @Param("texto") String texto, @Param("desde") LocalDate desde, @Param("hasta") LocalDate hasta, Pageable pageable);

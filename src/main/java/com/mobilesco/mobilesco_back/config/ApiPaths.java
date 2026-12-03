@@ -63,6 +63,7 @@ public final class ApiPaths {
     public static final String INVENTARIO_PRODUCTOS_TERMINADOS = API_VERSION + "/inventario-productos-terminados";
     public static final String ORDENES_PRODUCCION = API_VERSION + "/ordenes-produccion";
     public static final String TABLERO = API_VERSION + "/tablero";
+    public static final String EVENTOS = API_VERSION + "/eventos";
 
     // =============================
     // 🔹 CATALOGO PUBLICO (sin autenticacion, solo lectura)

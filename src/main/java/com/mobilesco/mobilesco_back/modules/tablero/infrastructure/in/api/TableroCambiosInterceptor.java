@@ -21,7 +21,7 @@ public class TableroCambiosInterceptor implements WebMvcConfigurer, HandlerInter
             ApiPaths.COMPRAS, ApiPaths.DETALLES_COMPRA, ApiPaths.CUENTAS_POR_PAGAR,
             ApiPaths.SALIDAS_INSUMOS, ApiPaths.INSUMOS, ApiPaths.REQUISICIONES_ALMACEN,
             ApiPaths.PRODUCTOS, ApiPaths.COTIZACIONES, ApiPaths.ABASTECIMIENTO,
-            ApiPaths.ORDENES_PRODUCCION);
+            ApiPaths.ORDENES_PRODUCCION, ApiPaths.PEDIDOS_VENTA, ApiPaths.CUENTAS_POR_COBRAR);
 
     private final TableroEventosService eventosService;
 

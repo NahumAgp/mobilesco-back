@@ -1,13 +1,17 @@
 package com.mobilesco.mobilesco_back.modules.ordenproduccion.application.usecases;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.TemporalAdjusters;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.Objects;
@@ -99,12 +103,13 @@ public class TrabajoAreaService {
                 orden,"/ordenes-produccion/"+orden.getId());
     }
 
-    /** Con {@code todas} se consulta la planta completa; si no, sólo el área del usuario. */
+    /** Con {@code todas} se consulta la planta completa; si no, los productos con trabajo del área, con su ruta completa. */
     @Transactional(readOnly=true)
     public List<TrabajoAreaDTO> listar(String email,boolean todas) {
-        return operacionRepository.findTrabajoActivo(todas?null:areaUsuario(email).getId(),
+        Long areaId=todas?null:areaUsuario(email).getId();
+        return operacionRepository.findTrabajoActivo(areaId,
                 Set.of(EstadoOrdenProduccion.LIBERADA,EstadoOrdenProduccion.EN_PROCESO))
-                .stream().map(this::mapear).toList();
+                .stream().map(operacion->mapear(operacion,areaId)).toList();
     }
 
     @Transactional(readOnly=true)
@@ -123,53 +128,76 @@ public class TrabajoAreaService {
                 recientes);
     }
 
+    /**
+     * Registra varias operaciones a la vez, en el orden de la ruta: lo capturado en un paso
+     * cuenta como recibido para el siguiente. Si una cantidad no procede, no se guarda ninguna.
+     */
     @Transactional
-    public TrabajoAreaDTO registrar(Long ordenId,Long operacionId,TrabajoAreaDTO.AvanceSolicitud solicitud,String email,boolean todas) {
+    public List<TrabajoAreaDTO> registrar(TrabajoAreaDTO.Registro solicitud,String email,boolean todas) {
         Long areaId=todas?null:areaUsuario(email).getId();
-        String solicitudId;
-        try { solicitudId=UUID.fromString(solicitud.solicitudId()).toString(); }
-        catch(Exception ex) { throw new ValidationException("Identificador de avance inválido"); }
-        OrdenProduccionModel orden=ordenRepository.findByIdForUpdate(ordenId)
-                .orElseThrow(()->new ResourceNotFoundException("Orden de producción no encontrada"));
-        OrdenProduccionOperacionModel operacion=operacionRepository.findById(operacionId)
-                .orElseThrow(()->new ResourceNotFoundException("Operación de producción no encontrada"));
-        if(!operacion.getDetalle().getOrden().getId().equals(ordenId)
-                || operacion.getAreaTrabajo()==null || (!todas && !operacion.getAreaTrabajo().getId().equals(areaId)))
-            throw new ValidationException("La tarea no pertenece a tu área");
-        var anterior=avanceRepository.findBySolicitudId(solicitudId);
+        UUID solicitudId;
+        try { solicitudId=UUID.fromString(solicitud.solicitudId()); }
+        catch(IllegalArgumentException ex) { throw new ValidationException("Identificador de avance inválido"); }
+        Map<Long,BigDecimal> cantidades=new HashMap<>();
+        for(var avance:solicitud.avances())
+            if(cantidades.put(avance.operacionId(),avance.cantidad())!=null)
+                throw new ValidationException("No repitas la misma operación");
+        List<OrdenProduccionOperacionModel> solicitadas=new ArrayList<>(), registradas=new ArrayList<>();
+        for(Long ordenId:operacionRepository.findOrdenIds(cantidades.keySet())) {
+            OrdenProduccionModel orden=ordenRepository.findByIdForUpdate(ordenId)
+                    .orElseThrow(()->new ResourceNotFoundException("Orden de producción no encontrada"));
+            for(var operacion:operacionRepository.findByOrdenForUpdate(ordenId)) {
+                BigDecimal cantidad=cantidades.get(operacion.getId());
+                if(cantidad==null) continue;
+                solicitadas.add(operacion);
+                if(aplicar(orden,operacion,cantidad,solicitudId,solicitud.observaciones(),email,areaId)) registradas.add(operacion);
+            }
+        }
+        if(solicitadas.size()!=cantidades.size()) throw new ResourceNotFoundException("Operación de producción no encontrada");
+        registradas.forEach(operacion->notificarSiguiente(operacion.getDetalle().getOrden(),operacion));
+        return solicitadas.stream().map(operacion->mapear(operacion,areaId)).toList();
+    }
+
+    /** Devuelve false si esta misma captura ya se había guardado. */
+    private boolean aplicar(OrdenProduccionModel orden,OrdenProduccionOperacionModel operacion,BigDecimal cantidad,
+            UUID solicitudId,String observaciones,String email,Long areaId) {
+        String nombre=operacion.getNombreSnapshot();
+        if(!esPropia(operacion,areaId)) throw new ValidationException(nombre+" no pertenece a tu área");
+        String avanceId=UUID.nameUUIDFromBytes((solicitudId+":"+operacion.getId()).getBytes(StandardCharsets.UTF_8)).toString();
+        var anterior=avanceRepository.findBySolicitudId(avanceId);
         if(anterior.isPresent()) {
             var evento=anterior.get();
-            if(!evento.getOperacionOrden().getId().equals(operacionId)
-                    || evento.getCantidad().compareTo(solicitud.cantidad())!=0
-                    || !evento.getUsuario().equals(email)
-                    || !Objects.equals(evento.getObservaciones(),solicitud.observaciones()))
+            if(evento.getCantidad().compareTo(cantidad)!=0 || !evento.getUsuario().equals(email)
+                    || !Objects.equals(evento.getObservaciones(),observaciones))
                 throw new ValidationException("El identificador de avance ya se usó con otros datos");
-            return mapear(operacion);
+            return false;
         }
         if(orden.getEstado()!=EstadoOrdenProduccion.LIBERADA && orden.getEstado()!=EstadoOrdenProduccion.EN_PROCESO)
-            throw new ValidationException("La orden no acepta avances");
+            throw new ValidationException("La orden "+orden.getFolio()+" no acepta avances");
         if(operacion.getEstado()==EstadoOperacionProduccion.TERMINADA)
-            throw new ValidationException("La operación ya terminó");
+            throw new ValidationException(nombre+" ya terminó en "+orden.getFolio());
         BigDecimal disponible=disponible(operacion);
-        if(solicitud.cantidad().compareTo(disponible)>0)
-            throw new ValidationException("Solo hay "+disponible+" piezas disponibles del paso anterior");
-        BigDecimal nuevo=operacion.getCantidadCompletada().add(solicitud.cantidad());
-        if(nuevo.compareTo(operacion.getDetalle().getCantidadPlaneada())>0)
-            throw new ValidationException("El avance supera la cantidad planeada");
+        if(cantidad.compareTo(disponible)>0)
+            throw new ValidationException(nombre+" en "+orden.getFolio()+": sólo puedes registrar "
+                    +disponible.stripTrailingZeros().toPlainString()+" según el paso anterior");
+        BigDecimal planeada=operacion.getDetalle().getCantidadPlaneada();
         if(operacion.getFechaInicio()==null) operacion.setFechaInicio(LocalDateTime.now());
-        operacion.setCantidadCompletada(nuevo);
-        operacion.setEstado(nuevo.compareTo(operacion.getDetalle().getCantidadPlaneada())>=0
-                ? EstadoOperacionProduccion.TERMINADA : EstadoOperacionProduccion.EN_PROCESO);
-        if(operacion.getEstado()==EstadoOperacionProduccion.TERMINADA) operacion.setFechaFin(LocalDateTime.now());
+        operacion.setCantidadCompletada(operacion.getCantidadCompletada().add(cantidad));
+        boolean terminada=operacion.getCantidadCompletada().compareTo(planeada)>=0;
+        operacion.setEstado(terminada?EstadoOperacionProduccion.TERMINADA:EstadoOperacionProduccion.EN_PROCESO);
+        if(terminada) operacion.setFechaFin(LocalDateTime.now());
         if(orden.getEstado()==EstadoOrdenProduccion.LIBERADA) orden.setEstado(EstadoOrdenProduccion.EN_PROCESO);
         orden.setActualizadoPor(email);
         avanceRepository.save(OrdenProduccionAvanceOperacionModel.builder()
-                .operacionOrden(operacion).solicitudId(solicitudId).cantidad(solicitud.cantidad())
-                .usuario(email).observaciones(solicitud.observaciones()).build());
+                .operacionOrden(operacion).solicitudId(avanceId).cantidad(cantidad)
+                .usuario(email).observaciones(observaciones).build());
         operacionRepository.save(operacion);
         ordenRepository.save(orden);
-        notificarSiguiente(orden,operacion);
-        return mapear(operacion);
+        return true;
+    }
+
+    private boolean esPropia(OrdenProduccionOperacionModel op,Long areaId) {
+        return op.getAreaTrabajo()!=null && (areaId==null || op.getAreaTrabajo().getId().equals(areaId));
     }
 
     /** Medianoche en la planta, expresada en la hora del servidor, que guarda en UTC. */
@@ -203,7 +231,7 @@ public class TrabajoAreaService {
         return recibido.subtract(completada(op)).max(BigDecimal.ZERO);
     }
 
-    private TrabajoAreaDTO mapear(OrdenProduccionOperacionModel op) {
+    private TrabajoAreaDTO mapear(OrdenProduccionOperacionModel op,Long areaId) {
         var detalle=op.getDetalle();
         var orden=detalle.getOrden();
         var materiales=detalle.getMateriales().stream()
@@ -212,10 +240,10 @@ public class TrabajoAreaService {
         return new TrabajoAreaDTO(op.getId(),orden.getId(),orden.getFolio(),
                 orden.getPedidoVenta()==null?null:orden.getPedidoVenta().getFolio(),
                 detalle.getId(),detalle.getSkuSnapshot(),detalle.getNombreSnapshot(),
-                op.getAreaTrabajo().getId(),op.getAreaNombreSnapshot(),op.getCentroTrabajoSnapshot(),
+                op.getAreaTrabajo()==null?null:op.getAreaTrabajo().getId(),op.getAreaNombreSnapshot(),op.getCentroTrabajoSnapshot(),
                 op.getNombreSnapshot(),op.getSecuencia(),op.getEstado().name(),
                 detalle.getCantidadPlaneada(),completada(op),disponible(op),
                 op.getRepeticionesPlaneadas(),op.getInstruccionesSnapshot(),op.getCortesSnapshot(),
-                op.getDoblecesSnapshot(),op.getCalidadSnapshot(),orden.getFechaCompromiso(),materiales);
+                op.getDoblecesSnapshot(),op.getCalidadSnapshot(),orden.getFechaCompromiso(),materiales,esPropia(op,areaId));
     }
 }

@@ -21,12 +21,10 @@ public class TrabajoAreaController {
     @GetMapping("/resumen") public TrabajoAreaDTO.Resumen resumen(Authentication auth){
         return service.resumen(auth.getName(),todaLaPlanta(auth));
     }
-    @PostMapping("/{ordenId}/operaciones/{operacionId}/avances")
+    @PostMapping("/avances")
     @PreAuthorize("(hasAuthority('VIEW_AREA_WORK') and hasAuthority('ACTION_AREA_PROGRESS')) or (hasAuthority('VIEW_PRODUCTION_ORDERS') and hasAuthority('ACTION_PRODUCTION_PROGRESS'))")
-    public TrabajoAreaDTO registrar(@PathVariable Long ordenId,@PathVariable Long operacionId,
-            @Valid @RequestBody TrabajoAreaDTO.AvanceSolicitud dto,Authentication auth){
-        return service.registrar(ordenId,operacionId,dto,auth.getName(),
-                todaLaPlanta(auth));
+    public List<TrabajoAreaDTO> registrar(@Valid @RequestBody TrabajoAreaDTO.Registro dto,Authentication auth){
+        return service.registrar(dto,auth.getName(),todaLaPlanta(auth));
     }
     /** Supervisión y almacén ven toda la planta; cada jefe ve sólo su área. */
     private boolean todaLaPlanta(Authentication auth){
