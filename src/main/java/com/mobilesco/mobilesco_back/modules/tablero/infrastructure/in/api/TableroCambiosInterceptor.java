@@ -20,7 +20,8 @@ public class TableroCambiosInterceptor implements WebMvcConfigurer, HandlerInter
     private static final List<String> RUTAS = List.of(
             ApiPaths.COMPRAS, ApiPaths.DETALLES_COMPRA, ApiPaths.CUENTAS_POR_PAGAR,
             ApiPaths.SALIDAS_INSUMOS, ApiPaths.INSUMOS, ApiPaths.REQUISICIONES_ALMACEN,
-            ApiPaths.PRODUCTOS, ApiPaths.COTIZACIONES, ApiPaths.ABASTECIMIENTO);
+            ApiPaths.PRODUCTOS, ApiPaths.COTIZACIONES, ApiPaths.ABASTECIMIENTO,
+            ApiPaths.ORDENES_PRODUCCION);
 
     private final TableroEventosService eventosService;
 

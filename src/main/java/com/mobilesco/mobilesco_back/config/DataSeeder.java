@@ -1,15 +1,16 @@
 package com.mobilesco.mobilesco_back.config;
 
-import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -24,17 +25,12 @@ import com.mobilesco.mobilesco_back.modules.auth.domain.models.UsuarioModel;
 import com.mobilesco.mobilesco_back.modules.auth.infrastructure.out.persistence.repositories.PermisoRepository;
 import com.mobilesco.mobilesco_back.modules.auth.infrastructure.out.persistence.repositories.RolRepository;
 import com.mobilesco.mobilesco_back.modules.auth.infrastructure.out.persistence.repositories.UsuarioRepository;
-import com.mobilesco.mobilesco_back.modules.empleado.domain.models.EmpleadoModel;
-import com.mobilesco.mobilesco_back.modules.empleado.infrastructure.out.persistence.repositories.EmpleadoRepository;
 import com.mobilesco.mobilesco_back.modules.tipoinsumo.domain.models.TipoInsumoModel;
 import com.mobilesco.mobilesco_back.modules.tipoinsumo.infrastructure.out.persistence.repositories.TipoInsumoRepository;
 
 @Configuration
 public class DataSeeder {
 
-    private static final String DEV_EMAIL = "dev.mobilesco@outlook.com";
-    private static final String DEV_PASSWORD = "Admin123!";
-    private static final String DEV_PHONE = "7712345678";
     private static final Map<String, Set<String>> PERMISOS_OBLIGATORIOS_POR_ROL = Map.of(
             "JEFE_ALMACEN", Set.of("VIEW_WAREHOUSE_REQUISITIONS", "ACTION_STOCK_ADJUSTMENTS", "VIEW_PRODUCTION_ORDERS", "ACTION_PRODUCTION_MATERIAL_ISSUE"),
             "JEFE_HERRERIA", Set.of("VIEW_AREA_WORK", "ACTION_AREA_PROGRESS"),
@@ -50,9 +46,10 @@ public class DataSeeder {
             RolRepository roleRepo,
             PermisoRepository permisoRepository,
             UsuarioRepository userRepo,
-            EmpleadoRepository empleadoRepo,
             TipoInsumoRepository tipoInsumoRepository,
-            PasswordEncoder passwordEncoder) {
+            PasswordEncoder passwordEncoder,
+            @Value("${ADMIN_EMAIL:}") String adminEmail,
+            @Value("${ADMIN_PASSWORD:}") String adminPassword) {
 
         return args -> {
             Map<String, PermisoModel> permisos = seedPermisos(permisoRepository);
@@ -62,8 +59,7 @@ public class DataSeeder {
                     .filter(rol -> "ADMIN".equals(rol.getName()))
                     .findFirst()
                     .orElseThrow();
-            EmpleadoModel empleadoDev = seedEmpleadoDev(empleadoRepo);
-            seedUsuarioDev(userRepo, passwordEncoder, adminRole, empleadoDev);
+            crearPrimerAdministrador(userRepo, passwordEncoder, adminRole, adminEmail, adminPassword);
             seedTiposInsumo(tipoInsumoRepository);
         };
     }
@@ -176,38 +172,23 @@ public class DataSeeder {
                 .collect(Collectors.toSet());
     }
 
-    private EmpleadoModel seedEmpleadoDev(EmpleadoRepository empleadoRepo) {
-        return empleadoRepo.findByTelefono(DEV_PHONE).orElseGet(() -> {
-            EmpleadoModel empleado = new EmpleadoModel();
-            empleado.setNombre("Nahum");
-            empleado.setApellidoPaterno("Aguilar");
-            empleado.setApellidoMaterno("Perez");
-            empleado.setTelefono(DEV_PHONE);
-            empleado.setFechaNacimiento(LocalDate.of(2003, 3, 25));
-            empleado.setActivo(true);
-            return empleadoRepo.save(empleado);
-        });
-    }
-
-    private void seedUsuarioDev(
+    /** Sólo para una base sin usuarios: nunca modifica cuentas existentes. */
+    private void crearPrimerAdministrador(
             UsuarioRepository userRepo,
             PasswordEncoder passwordEncoder,
             RolModel adminRole,
-            EmpleadoModel empleadoDev) {
+            String email,
+            String password) {
 
-        UsuarioModel usuario = userRepo.findByEmail(DEV_EMAIL).orElseGet(() -> {
-            UsuarioModel nuevo = new UsuarioModel();
-            nuevo.setEmail(DEV_EMAIL);
-            nuevo.setPasswordHash(passwordEncoder.encode(DEV_PASSWORD));
-            return nuevo;
-        });
+        if (email.isBlank() || password.isBlank() || userRepo.count() > 0) return;
 
+        UsuarioModel usuario = new UsuarioModel();
+        usuario.setEmail(email.trim().toLowerCase(Locale.ROOT));
+        usuario.setPasswordHash(passwordEncoder.encode(password));
         usuario.setEnabled(true);
         usuario.setLocked(false);
         usuario.setEstadoCuenta(EstadoCuentaUsuario.ACTIVE);
-        usuario.setEmpleado(empleadoDev);
         usuario.setRoles(Set.of(adminRole));
-
         userRepo.save(usuario);
     }
 
