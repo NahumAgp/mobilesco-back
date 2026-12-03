@@ -63,6 +63,7 @@ public class PermissionEnforcementFilter extends OncePerRequestFilter {
             new Rule("/api/v1/cif", "VIEW_CIF", "ACTION_CIF_CREATE", "ACTION_CIF_EDIT", "ACTION_CIF_STATUS"),
             new Rule("/api/v1/clientes", "VIEW_CUSTOMERS", "ACTION_CUSTOMERS_CREATE", "ACTION_CUSTOMERS_EDIT", "ACTION_CUSTOMERS_DELETE"),
             new Rule("/api/v1/cotizaciones", "VIEW_QUOTES", "ACTION_QUOTES_CREATE", "ACTION_QUOTES_EDIT", "ACTION_QUOTES_EDIT"),
+            new Rule("/api/v1/cuentas-por-cobrar", "VIEW_ACCOUNTS_RECEIVABLE", "ACTION_ACCOUNTS_RECEIVABLE_EDIT", "ACTION_ACCOUNTS_RECEIVABLE_EDIT", null),
             new Rule("/api/v1/pedidos-venta", "VIEW_SALES_ORDERS", "ACTION_SALES_ORDERS_CREATE", "ACTION_SALES_ORDERS_EDIT", null),
             new Rule("/api/v1/inventario-productos-terminados", "VIEW_FINISHED_GOODS", null, null, null),
             new Rule("/api/v1/tablero", "VIEW_DASHBOARD", null, null, null)
@@ -117,6 +118,7 @@ public class PermissionEnforcementFilter extends OncePerRequestFilter {
         if (path.matches("/api/v1/requisiciones-almacen/[^/]+/estado") && HttpMethod.PATCH.matches(method))
             return null;
         if (path.matches("/api/v1/cfdi/facturas/importar") && HttpMethod.POST.matches(method)) return "ACTION_CFDI_IMPORT";
+        if (path.matches("/api/v1/pedidos-venta/[^/]+/entregas") && HttpMethod.POST.matches(method)) return "ACTION_SALES_DELIVERIES";
         if (path.startsWith("/api/v1/insumos/conjuntos")) return resolveInputSetAction(method);
         if (path.matches(".*/productos/[^/]+/(insumos|operaciones)(/.*)?$")) return "ACTION_PRODUCTS_BOM";
         if (path.endsWith("/ajustar-stock")) return "ACTION_STOCK_ADJUSTMENTS";

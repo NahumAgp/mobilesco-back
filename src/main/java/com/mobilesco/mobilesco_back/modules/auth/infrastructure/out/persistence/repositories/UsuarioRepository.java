@@ -24,6 +24,11 @@ public interface UsuarioRepository extends JpaRepository<UsuarioModel, Long> {
 
     boolean existsByEmail(String email);
 
+    interface NombreUsuario { String getEmail(); String getNombre(); String getApellido(); }
+
+    @Query("select u.email as email, e.nombre as nombre, e.apellidoPaterno as apellido from UsuarioModel u join u.empleado e where u.email in :emails")
+    List<NombreUsuario> findNombresPorEmail(@Param("emails") java.util.Collection<String> emails);
+
     @Query("select count(distinct u) from UsuarioModel u join u.roles r where r.name = 'ADMIN' and u.enabled = true and u.locked = false")
     long countAdministradoresActivos();
 

@@ -172,9 +172,12 @@ public final class PermisoCatalog {
             view("VIEW_QUOTES", "Ver cotizaciones", "Ventas", "Cotizaciones", "/cotizaciones"),
             action("ACTION_QUOTES_CREATE", "Crear cotizaciones", "Ventas", "Cotizaciones", "/cotizaciones", "VIEW_QUOTES"),
             action("ACTION_QUOTES_EDIT", "Editar cotizaciones", "Ventas", "Cotizaciones", "/cotizaciones", "VIEW_QUOTES"),
-            view("VIEW_SALES_ORDERS", "Ver pedidos de venta", "Ventas", "Pedidos de venta", "/pedidos-venta"),
-            action("ACTION_SALES_ORDERS_CREATE", "Crear pedidos de venta", "Ventas", "Pedidos de venta", "/pedidos-venta", "VIEW_SALES_ORDERS"),
-            action("ACTION_SALES_ORDERS_EDIT", "Confirmar o cancelar pedidos", "Ventas", "Pedidos de venta", "/pedidos-venta", "VIEW_SALES_ORDERS"),
+            view("VIEW_SALES_ORDERS", "Ver ventas", "Ventas", "Ventas", "/ventas"),
+            action("ACTION_SALES_ORDERS_CREATE", "Crear ventas", "Ventas", "Ventas", "/ventas", "VIEW_SALES_ORDERS"),
+            action("ACTION_SALES_ORDERS_EDIT", "Confirmar o cancelar ventas", "Ventas", "Ventas", "/ventas", "VIEW_SALES_ORDERS"),
+            action("ACTION_SALES_DELIVERIES", "Registrar entregas", "Ventas", "Ventas", "/ventas", "VIEW_SALES_ORDERS"),
+            view("VIEW_ACCOUNTS_RECEIVABLE", "Ver cuentas por cobrar", "Ventas", "Cuentas por cobrar", "/ventas/cuentas-por-cobrar"),
+            action("ACTION_ACCOUNTS_RECEIVABLE_EDIT", "Registrar y anular pagos de clientes", "Ventas", "Cuentas por cobrar", "/ventas/cuentas-por-cobrar", "VIEW_ACCOUNTS_RECEIVABLE"),
             view("VIEW_FINISHED_GOODS", "Ver inventario de producto terminado", "Almacén", "Producto terminado", "/almacen/producto-terminado")
     );
 
@@ -197,14 +200,14 @@ public final class PermisoCatalog {
             Map.entry("DIRECTOR_GENERAL", ALL_CODES),
             Map.entry("SUBDIRECCION_ADMINISTRATIVA", ALL_CODES),
             Map.entry("RESPONSABLE_RH", Set.of("VIEW_DASHBOARD", "VIEW_HR", "ACTION_HR_MANAGE", "ACTION_HR_APPROVE", "VIEW_EMPLOYEES", "ACTION_EMPLOYEES_CREATE", "ACTION_EMPLOYEES_EDIT", "ACTION_EMPLOYEES_STATUS", "VIEW_WORK_AREAS")),
-            Map.entry("ASISTENTE_GERENCIAL", Set.of("VIEW_DASHBOARD", "VIEW_EMPLOYEES", "VIEW_SUPPLIERS", "VIEW_PRODUCTS", "VIEW_PRODUCT_CATALOG", "VIEW_PURCHASES", "VIEW_ASSISTED_PROCUREMENT", "VIEW_CUSTOMERS", "VIEW_QUOTES", "VIEW_SALES_ORDERS", "ACTION_SALES_ORDERS_CREATE", "ACTION_SALES_ORDERS_EDIT")),
+            Map.entry("ASISTENTE_GERENCIAL", Set.of("VIEW_DASHBOARD", "VIEW_EMPLOYEES", "VIEW_SUPPLIERS", "VIEW_PRODUCTS", "VIEW_PRODUCT_CATALOG", "VIEW_PURCHASES", "VIEW_ASSISTED_PROCUREMENT", "VIEW_CUSTOMERS", "VIEW_QUOTES", "VIEW_SALES_ORDERS", "ACTION_SALES_ORDERS_CREATE", "ACTION_SALES_ORDERS_EDIT", "ACTION_SALES_DELIVERIES", "VIEW_ACCOUNTS_RECEIVABLE", "ACTION_ACCOUNTS_RECEIVABLE_EDIT")),
             Map.entry("SUPERVISOR_PRODUCCION", Set.of("VIEW_DASHBOARD", "VIEW_EMPLOYEES", "VIEW_PRODUCTS", "VIEW_PRODUCT_CATALOG", "VIEW_WORK_CENTERS", "VIEW_OPERATIONS", "VIEW_PRODUCTION_ORDERS", "ACTION_PRODUCTION_ORDERS_CREATE", "ACTION_PRODUCTION_ORDERS_EDIT", "ACTION_PRODUCTION_ORDERS_RELEASE", "ACTION_PRODUCTION_PROGRESS", "ACTION_PRODUCTION_ORDERS_CANCEL", "VIEW_SALES_ORDERS", "VIEW_FINISHED_GOODS")),
             Map.entry("ENCARGADO_AREA", Set.of("VIEW_DASHBOARD", "VIEW_AREA_WORK", "ACTION_AREA_PROGRESS")),
             Map.entry("JEFE_HERRERIA", Set.of("VIEW_DASHBOARD", "VIEW_AREA_WORK", "ACTION_AREA_PROGRESS", "VIEW_PRODUCTS", "VIEW_PRODUCT_CATALOG", "VIEW_WORK_CENTERS", "VIEW_OPERATIONS")),
             Map.entry("JEFE_CARPINTERIA", Set.of("VIEW_DASHBOARD", "VIEW_AREA_WORK", "ACTION_AREA_PROGRESS", "VIEW_PRODUCTS", "VIEW_PRODUCT_CATALOG", "VIEW_WORK_CENTERS", "VIEW_OPERATIONS")),
             Map.entry("JEFE_ARMADO", Set.of("VIEW_DASHBOARD", "VIEW_AREA_WORK", "ACTION_AREA_PROGRESS", "VIEW_PRODUCTS", "VIEW_PRODUCT_CATALOG", "VIEW_WORK_CENTERS", "VIEW_OPERATIONS")),
             Map.entry("JEFE_ALMACEN", Set.of("VIEW_DASHBOARD", "VIEW_INVENTORY", "VIEW_INPUT_SETS", "VIEW_INPUT_TYPES", "VIEW_MEASURE_UNITS", "VIEW_INVENTORY_OUTPUTS", "VIEW_WAREHOUSE_REQUISITIONS", "VIEW_WAREHOUSE_RECEIPTS", "VIEW_KARDEX", "VIEW_PURCHASES", "VIEW_ASSISTED_PROCUREMENT", "VIEW_CFDI_INVOICES", "VIEW_PRODUCTS", "VIEW_PRODUCT_CATALOG", "ACTION_STOCK_ADJUSTMENTS", "VIEW_PRODUCTION_ORDERS", "ACTION_PRODUCTION_MATERIAL_ISSUE", "VIEW_FINISHED_GOODS")),
-            Map.entry("JEFE_LOGISTICA", Set.of("VIEW_DASHBOARD", "VIEW_INVENTORY", "VIEW_INPUT_SETS", "VIEW_INVENTORY_OUTPUTS", "VIEW_KARDEX", "VIEW_PRODUCTS", "VIEW_PRODUCT_CATALOG", "VIEW_FINISHED_GOODS", "VIEW_SALES_ORDERS")),
+            Map.entry("JEFE_LOGISTICA", Set.of("VIEW_DASHBOARD", "VIEW_INVENTORY", "VIEW_INPUT_SETS", "VIEW_INVENTORY_OUTPUTS", "VIEW_KARDEX", "VIEW_PRODUCTS", "VIEW_PRODUCT_CATALOG", "VIEW_FINISHED_GOODS", "VIEW_SALES_ORDERS", "ACTION_SALES_DELIVERIES")),
             Map.entry("TECNICO", BASIC_CODES),
             Map.entry("AYUDANTE_GENERAL", BASIC_CODES),
             Map.entry("EMPLOYEE", BASIC_CODES)

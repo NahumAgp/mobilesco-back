@@ -11,6 +11,8 @@ import lombok.*;
 public class PedidoVentaDetalleModel {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+    @Version
+    private Long version;
     @ManyToOne(optional = false) @JoinColumn(name = "pedido_venta_id", nullable = false)
     private PedidoVentaModel pedido;
     @ManyToOne(optional = false) @JoinColumn(name = "producto_id", nullable = false)

@@ -135,7 +135,7 @@ public class OrdenProduccionService {
     @Transactional
     public OrdenProduccionResponseDTO crearDesdePedido(Long pedidoId, Conversion dto, String usuario){
         PedidoVentaModel pedido=pedidoVentaRepository.findById(pedidoId).orElseThrow(()->new ResourceNotFoundException("Pedido de venta no encontrado"));
-        if(pedido.getEstado()!=EstadoPedidoVenta.CONFIRMADO&&pedido.getEstado()!=EstadoPedidoVenta.EN_PRODUCCION)
+        if(pedido.getEstado()!=EstadoPedidoVenta.CONFIRMADO&&pedido.getEstado()!=EstadoPedidoVenta.EN_PRODUCCION&&pedido.getEstado()!=EstadoPedidoVenta.PARCIALMENTE_ENTREGADO)
             throw new ValidationException("El pedido debe estar confirmado antes de enviarse a producción");
         if(ordenRepository.existsByPedidoVentaIdAndEstadoNot(pedidoId,EstadoOrdenProduccion.CANCELADA))
             throw new ValidationException("El pedido ya tiene una orden de producción activa");
@@ -348,7 +348,7 @@ public class OrdenProduccionService {
     public OrdenProduccionResponseDTO cancelar(Long id,Cancelacion dto,String usuario){
         OrdenProduccionModel orden=buscarParaActualizar(id); exigirActiva(orden); liberarApartados(orden); orden.setEstado(EstadoOrdenProduccion.CANCELADA);
         PedidoVentaModel pedido=orden.getPedidoVenta();
-        if(pedido!=null){
+        if(pedido!=null&&pedido.getEstado()!=EstadoPedidoVenta.ENTREGADO){
             boolean listo=pedido.getDetalles().stream().allMatch(d->d.getCantidadReservada().add(d.getCantidadEntregada()).compareTo(d.getCantidadSolicitada())>=0);
             pedido.setEstado(listo?EstadoPedidoVenta.LISTO:EstadoPedidoVenta.CONFIRMADO); pedido.setActualizadoPor(usuario); pedidoVentaRepository.save(pedido);
         }
@@ -398,7 +398,7 @@ public class OrdenProduccionService {
             .cantidadTerminada(BigDecimal.ZERO.setScale(3)).build());
     }
     private void actualizarPedidoVenta(OrdenProduccionModel orden,String usuario){
-        PedidoVentaModel pedido=orden.getPedidoVenta(); if(pedido==null)return;
+        PedidoVentaModel pedido=orden.getPedidoVenta(); if(pedido==null||pedido.getEstado()==EstadoPedidoVenta.ENTREGADO)return;
         boolean listo=pedido.getDetalles().stream().allMatch(d->d.getCantidadReservada().add(d.getCantidadEntregada()).compareTo(d.getCantidadSolicitada())>=0);
         if(listo&&pedido.getEstado()!=EstadoPedidoVenta.LISTO) trabajoAreaService.notificarPedidoListo(orden);
         pedido.setEstado(listo?EstadoPedidoVenta.LISTO:EstadoPedidoVenta.EN_PRODUCCION); pedido.setActualizadoPor(usuario); pedidoVentaRepository.save(pedido);

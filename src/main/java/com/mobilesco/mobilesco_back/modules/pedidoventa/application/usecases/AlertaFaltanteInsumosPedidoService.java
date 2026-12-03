@@ -64,7 +64,7 @@ public class AlertaFaltanteInsumosPedidoService {
                 "COMPRAS",
                 "PEDIDO_VENTA",
                 pedido.getId(),
-                "/pedidos-venta");
+                "/ventas");
     }
 
     private List<Faltante> calcularFaltantes(PedidoVentaModel pedido) {

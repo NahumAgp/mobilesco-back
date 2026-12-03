@@ -56,7 +56,7 @@ public class TrabajoAreaService {
         String folio=orden.getPedidoVenta().getFolio();
         notificarRoles(Set.of("JEFE_LOGISTICA","ASISTENTE_GERENCIAL","DIRECTOR_GENERAL","SUBDIRECCION_ADMINISTRATIVA"),
                 TipoNotificacion.EXITO,"Pedido listo "+folio,"El pedido "+folio+" está completo y listo para entregarse.",
-                orden,"/pedidos-venta?pedido="+orden.getPedidoVenta().getId());
+                orden,"/ventas/"+orden.getPedidoVenta().getId());
     }
 
     private void notificarAreas(OrdenProduccionModel orden,TipoNotificacion tipo,String titulo,String mensaje) {

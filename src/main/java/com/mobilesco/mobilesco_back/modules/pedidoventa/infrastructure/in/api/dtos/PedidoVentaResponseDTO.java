@@ -1,6 +1,7 @@
 package com.mobilesco.mobilesco_back.modules.pedidoventa.infrastructure.in.api.dtos;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -25,6 +26,13 @@ public class PedidoVentaResponseDTO {
     private String actualizadoPor;
     private LocalDateTime fechaRegistro;
     private LocalDateTime fechaActualizacion;
+    private Instant fechaCierre;
+    private String cerradoPor;
+    private Instant fechaCancelacion;
+    private String canceladoPor;
+    private LocalDate fechaLimitePago;
+    /** Sólo se envía a quien puede ver cuentas por cobrar. */
+    private VentaDTO.Cobro cobro;
     private List<Detalle> detalles;
 
     @Data @Builder

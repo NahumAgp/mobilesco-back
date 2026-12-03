@@ -18,6 +18,8 @@ import lombok.*;
 public class PedidoVentaModel {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+    @Version
+    private Long version;
     @Column(nullable = false, unique = true, length = 30)
     private String folio;
     @OneToOne @JoinColumn(name = "cotizacion_id", unique = true)
@@ -30,6 +32,12 @@ public class PedidoVentaModel {
     private LocalDate fechaPedido;
     @Column(name = "fecha_compromiso")
     private LocalDate fechaCompromiso;
+    @Column(name = "fecha_limite_pago")
+    private LocalDate fechaLimitePago;
+    @Column(name = "cancelado_por", length = 150)
+    private String canceladoPor;
+    @Column(name = "fecha_cancelacion")
+    private LocalDateTime fechaCancelacion;
     @Column(nullable = false, precision = 14, scale = 2)
     private BigDecimal total;
     @Column(length = 1000)

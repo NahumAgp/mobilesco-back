@@ -83,7 +83,7 @@ class AlertaFaltanteInsumosPedidoServiceTest {
                 eq("COMPRAS"),
                 eq("PEDIDO_VENTA"),
                 eq(12L),
-                eq("/pedidos-venta"));
+                eq("/ventas"));
         assertThat(creadas).isEqualTo(1);
         assertThat(roles.getValue()).contains("ADMIN", "JEFE_ALMACEN", "SUPERVISOR_PRODUCCION");
         assertThat(mensaje.getValue()).contains("PV-2026-00012", "Tela gris", "faltan 19.000 m");

@@ -11,6 +11,7 @@ import com.mobilesco.mobilesco_back.modules.pedidoventa.infrastructure.out.persi
 import com.mobilesco.mobilesco_back.modules.productoterminado.domain.models.*;
 import com.mobilesco.mobilesco_back.modules.productoterminado.infrastructure.in.api.dtos.InventarioProductoTerminadoResponseDTO;
 import com.mobilesco.mobilesco_back.modules.productoterminado.infrastructure.out.persistence.repositories.*;
+import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.ValidationException;
 import lombok.RequiredArgsConstructor;
 
 @Service @RequiredArgsConstructor
@@ -79,6 +80,26 @@ public class InventarioProductoTerminadoService {
                 .existenciaAnterior(anterior).existenciaNueva(inventario.getExistencia()).ordenProduccion(orden)
                 .pedidoVenta(pedido).referenciaId(avanceId).observaciones("Avance de producción " + orden.getFolio())
                 .usuario(usuario).build());
+    }
+
+    @Transactional
+    public void registrarEntrega(PedidoVentaModel pedido, PedidoVentaDetalleModel detalle, BigDecimal cantidad, String usuario) {
+        if (cantidad.compareTo(detalle.getCantidadReservada()) > 0)
+            throw new ValidationException("Piezas listas de " + detalle.getNombreSnapshot() + ": "
+                    + detalle.getCantidadReservada().stripTrailingZeros().toPlainString());
+        InventarioProductoTerminadoModel inventario = obtenerOCrear(detalle);
+        BigDecimal anterior = inventario.getExistencia();
+        if (cantidad.compareTo(anterior) > 0)
+            throw new ValidationException("No hay existencia suficiente de " + detalle.getNombreSnapshot());
+        inventario.setExistencia(anterior.subtract(cantidad));
+        inventario.setReservado(inventario.getReservado().subtract(cantidad).max(BigDecimal.ZERO));
+        detalle.setCantidadReservada(detalle.getCantidadReservada().subtract(cantidad));
+        detalle.setCantidadEntregada(detalle.getCantidadEntregada().add(cantidad));
+        inventarioRepository.save(inventario);
+        movimientoRepository.save(MovimientoProductoTerminadoModel.builder().inventario(inventario)
+                .tipo(TipoMovimientoProductoTerminado.SALIDA_ENTREGA).cantidad(cantidad)
+                .existenciaAnterior(anterior).existenciaNueva(inventario.getExistencia())
+                .pedidoVenta(pedido).observaciones("Entrega " + pedido.getFolio()).usuario(usuario).build());
     }
 
     private InventarioProductoTerminadoModel obtenerOCrear(PedidoVentaDetalleModel detalle) {

@@ -2,6 +2,7 @@ package com.mobilesco.mobilesco_back.modules.pedidoventa.application.usecases;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import org.springframework.data.domain.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,6 +15,7 @@ import com.mobilesco.mobilesco_back.modules.cotizacion.infrastructure.in.api.dto
 import com.mobilesco.mobilesco_back.modules.cotizacion.infrastructure.out.persistence.repositories.CotizacionRepository;
 import com.mobilesco.mobilesco_back.modules.pedidoventa.domain.models.*;
 import com.mobilesco.mobilesco_back.modules.pedidoventa.infrastructure.in.api.dtos.PedidoVentaResponseDTO;
+import com.mobilesco.mobilesco_back.modules.pedidoventa.infrastructure.in.api.dtos.VentaDTO.NuevaEntrega;
 import com.mobilesco.mobilesco_back.modules.pedidoventa.infrastructure.out.persistence.repositories.PedidoVentaRepository;
 import com.mobilesco.mobilesco_back.modules.productoterminado.application.usecases.InventarioProductoTerminadoService;
 import com.mobilesco.mobilesco_back.modules.ordenproduccion.application.usecases.OrdenProduccionService;
@@ -52,9 +54,11 @@ public class PedidoVentaService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponseDTO<PedidoVentaResponseDTO> listar(EstadoPedidoVenta estado, String busqueda, Pageable pageable) {
+    public PageResponseDTO<PedidoVentaResponseDTO> listar(EstadoPedidoVenta estado, String busqueda,
+            LocalDate desde, LocalDate hasta, String cobro, Pageable pageable) {
         String texto = busqueda == null || busqueda.isBlank() ? null : busqueda.trim();
-        Page<PedidoVentaResponseDTO> page = pedidoRepository.buscar(estado, texto, pageable).map(this::mapear);
+        Page<PedidoVentaResponseDTO> page = pedidoRepository.buscar(estado, texto, desde, hasta, cobro,
+                LocalDate.now(VentaService.PLANTA), pageable).map(this::mapear);
         return new PageResponseDTO<>(page.getContent(), page.getNumber(), page.getSize(), page.getTotalElements(), page.getTotalPages());
     }
 
@@ -72,10 +76,13 @@ public class PedidoVentaService {
         if (cotizacion.getCliente() == null)
             throw new ValidationException("La cotización debe tener un cliente antes de convertirse en pedido");
 
+        LocalDate hoy = LocalDate.now(VentaService.PLANTA);
+        Integer diasCredito = cotizacion.getCliente().getDiasCredito();
         PedidoVentaModel pedido = PedidoVentaModel.builder()
+                .fechaLimitePago(diasCredito != null && diasCredito > 0 ? hoy.plusDays(diasCredito) : null)
                 .folio("TMP-" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 12))
                 .cotizacion(cotizacion).cliente(cotizacion.getCliente()).estado(EstadoPedidoVenta.BORRADOR)
-                .fechaPedido(LocalDate.now()).fechaCompromiso(fechaCompromiso).total(cotizacion.getTotal())
+                .fechaPedido(hoy).fechaCompromiso(fechaCompromiso).total(cotizacion.getTotal())
                 .notas(cotizacion.getNotas()).creadoPor(usuario).actualizadoPor(usuario).build();
         for (CotizacionDetalleModel item : cotizacion.getDetalles()) {
             pedido.agregarDetalle(PedidoVentaDetalleModel.builder()
@@ -86,7 +93,7 @@ public class PedidoVentaService {
                     .importe(item.getImporte()).build());
         }
         pedidoRepository.saveAndFlush(pedido);
-        pedido.setFolio("PV-" + LocalDate.now().getYear() + "-" + String.format("%05d", pedido.getId()));
+        pedido.setFolio("PV-" + hoy.getYear() + "-" + String.format("%05d", pedido.getId()));
         cotizacion.setEstado(EstadoCotizacion.COMPLETADA);
         cotizacionRepository.save(cotizacion);
         return confirmar(pedido, usuario);
@@ -114,7 +121,7 @@ public class PedidoVentaService {
 
     @Transactional
     public PedidoVentaResponseDTO cancelar(Long id, String usuario) {
-        PedidoVentaModel pedido = buscar(id);
+        PedidoVentaModel pedido = bloquear(id);
         if (pedido.getEstado() == EstadoPedidoVenta.CANCELADO || pedido.getEstado() == EstadoPedidoVenta.ENTREGADO)
             throw new ValidationException("El pedido ya no admite cancelación");
         if (pedido.getDetalles().stream().anyMatch(d -> d.getCantidadEntregada().signum() > 0))
@@ -122,6 +129,26 @@ public class PedidoVentaService {
         ordenProduccionService.cancelarActivaDePedido(id, usuario);
         inventarioService.liberarReservas(pedido);
         pedido.setEstado(EstadoPedidoVenta.CANCELADO);
+        pedido.setCanceladoPor(usuario);
+        pedido.setFechaCancelacion(LocalDateTime.now());
+        pedido.setActualizadoPor(usuario);
+        return mapear(pedidoRepository.save(pedido));
+    }
+
+    /** Entrega piezas ya reservadas para la venta y las descuenta de la existencia. */
+    @Transactional
+    public PedidoVentaResponseDTO entregar(Long id, NuevaEntrega entrega, String usuario) {
+        PedidoVentaModel pedido = bloquear(id);
+        if (pedido.getEstado() == EstadoPedidoVenta.BORRADOR || pedido.getEstado() == EstadoPedidoVenta.CANCELADO
+                || pedido.getEstado() == EstadoPedidoVenta.ENTREGADO)
+            throw new ValidationException("La venta no admite entregas");
+        for (var partida : entrega.partidas()) {
+            PedidoVentaDetalleModel detalle = pedido.getDetalles().stream().filter(d -> d.getId().equals(partida.detalleId()))
+                    .findFirst().orElseThrow(() -> new ValidationException("El producto no pertenece a esta venta"));
+            inventarioService.registrarEntrega(pedido, detalle, partida.cantidad(), usuario);
+        }
+        pedido.setEstado(pedido.getDetalles().stream().allMatch(d -> d.getCantidadEntregada().compareTo(d.getCantidadSolicitada()) >= 0)
+                ? EstadoPedidoVenta.ENTREGADO : EstadoPedidoVenta.PARCIALMENTE_ENTREGADO);
         pedido.setActualizadoPor(usuario);
         return mapear(pedidoRepository.save(pedido));
     }
@@ -131,6 +158,10 @@ public class PedidoVentaService {
                 .allMatch(d -> d.getCantidadReservada().add(d.getCantidadEntregada()).compareTo(d.getCantidadSolicitada()) >= 0);
         if (completo && pedido.getEstado() != EstadoPedidoVenta.CANCELADO && pedido.getEstado() != EstadoPedidoVenta.ENTREGADO)
             pedido.setEstado(EstadoPedidoVenta.LISTO);
+    }
+
+    private PedidoVentaModel bloquear(Long id) {
+        return pedidoRepository.findByIdForUpdate(id).orElseThrow(() -> new ResourceNotFoundException("Pedido de venta no encontrado"));
     }
 
     private PedidoVentaModel buscar(Long id) {
@@ -161,6 +192,8 @@ public class PedidoVentaService {
                 .clienteId(pedido.getCliente() == null ? null : pedido.getCliente().getId()).clienteNombre(nombreCliente(pedido))
                 .fechaPedido(pedido.getFechaPedido()).fechaCompromiso(pedido.getFechaCompromiso()).total(pedido.getTotal())
                 .notas(pedido.getNotas()).creadoPor(pedido.getCreadoPor()).actualizadoPor(pedido.getActualizadoPor())
+                .fechaLimitePago(pedido.getFechaLimitePago()).fechaCierre(VentaService.instante(pedido.getFechaRegistro()))
+                .canceladoPor(pedido.getCanceladoPor()).fechaCancelacion(VentaService.instante(pedido.getFechaCancelacion()))
                 .fechaRegistro(pedido.getFechaRegistro()).fechaActualizacion(pedido.getFechaActualizacion()).detalles(detalles).build();
     }
 }
