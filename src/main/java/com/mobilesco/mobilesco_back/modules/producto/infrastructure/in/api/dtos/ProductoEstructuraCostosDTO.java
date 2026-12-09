@@ -30,6 +30,10 @@ public class ProductoEstructuraCostosDTO {
     private Double costoCif;
     private Double costoTotal;
     private Double tiempoOperacionesMinutos;
+    /** Mano de obra incluida en el costo de insumos por los complementos fabricados. */
+    private Double costoManoObraComplementos;
+    /** Minutos de los complementos; se suman a tiempoOperacionesMinutos para calcular el CIF. */
+    private Double tiempoComplementosMinutos;
     private Double tasaCifMinuto;
     private Double cifMensual;
     private Double minutosProductivosMes;

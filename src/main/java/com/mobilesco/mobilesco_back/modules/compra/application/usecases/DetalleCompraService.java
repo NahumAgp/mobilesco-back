@@ -297,7 +297,6 @@ public class DetalleCompraService {
         }
 
         insumo.setStockActual(stockNuevo);
-        insumo.invalidarRevisionSiCompraDifiere(detalle.getCostoPorUnidadConsumo());
         insumoRepository.save(insumo);
 
         detalle.setCantidadRecibida(nuevaCantidadRecibida);

@@ -32,7 +32,6 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import com.mobilesco.mobilesco_back.modules.color.domain.models.ColorModel;
-import com.mobilesco.mobilesco_back.modules.lineaproducto.domain.models.LineaProductoModel;
 import com.mobilesco.mobilesco_back.modules.material.domain.models.MaterialModel;
 import com.mobilesco.mobilesco_back.modules.modelo.domain.models.ModeloModel;
 import com.mobilesco.mobilesco_back.modules.imagen.domain.models.ImagenModel;
@@ -68,14 +67,7 @@ public class ProductoModel {
     @Column(name = "descripcion_corta", length = 250)
     private String descripcionCorta;
 
-    // Relaciones con catálogos
-    
-
-    @ManyToOne
-    @JoinColumn(name = "linea_id",
-                foreignKey = @ForeignKey(name = "fk_producto_linea"))
-    private LineaProductoModel linea;
-
+    // Relaciones con catálogos. La línea, familia y subfamilia se toman del modelo.
     @ManyToOne
     @JoinColumn(name = "producto_base_id")
     private ModeloModel modelo;

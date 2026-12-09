@@ -48,7 +48,6 @@ public class PermissionEnforcementFilter extends OncePerRequestFilter {
             new Rule("/api/v1/rh", "VIEW_HR", null, null, null),
             new Rule("/api/v1/proveedores", "VIEW_SUPPLIERS", "ACTION_SUPPLIERS_CREATE", "ACTION_SUPPLIERS_EDIT", "ACTION_SUPPLIERS_DELETE"),
             new Rule("/api/v1/lineas", "VIEW_PRODUCT_LINES", "ACTION_PRODUCT_LINES_CREATE", "ACTION_PRODUCT_LINES_EDIT", "ACTION_PRODUCT_LINES_DELETE"),
-            new Rule("/lineas-Producto", "VIEW_PRODUCT_LINES", "ACTION_PRODUCT_LINES_CREATE", "ACTION_PRODUCT_LINES_EDIT", "ACTION_PRODUCT_LINES_DELETE"),
             new Rule("/api/v1/familias", "VIEW_FAMILIES", "ACTION_FAMILIES_CREATE", "ACTION_FAMILIES_EDIT", "ACTION_FAMILIES_DELETE"),
             new Rule("/api/v1/subfamilias", "VIEW_SUBFAMILIES", "ACTION_SUBFAMILIES_CREATE", "ACTION_SUBFAMILIES_EDIT", "ACTION_SUBFAMILIES_DELETE"),
             new Rule("/api/v1/modelos", "VIEW_MODELS", "ACTION_MODELS_CREATE", "ACTION_MODELS_EDIT", "ACTION_MODELS_DELETE"),

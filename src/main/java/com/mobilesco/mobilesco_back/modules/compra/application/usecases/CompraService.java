@@ -371,7 +371,6 @@ public class CompraService {
                 throw new ValidationException("El stock calculado para la recepción no es válido");
             }
             insumo.setStockActual(stockNuevo);
-            insumo.invalidarRevisionSiCompraDifiere(detalle.getCostoPorUnidadConsumo());
             insumoRepository.save(insumo);
             
             log.info("Stock actualizado - Insumo: {}, Anterior: {}, Nuevo: {}, +{} {}", 

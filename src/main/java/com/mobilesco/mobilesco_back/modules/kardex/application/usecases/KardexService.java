@@ -22,6 +22,7 @@ import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.Valida
 import com.mobilesco.mobilesco_back.modules.compra.domain.models.CompraModel;
 import com.mobilesco.mobilesco_back.modules.compra.infrastructure.out.persistence.repositories.CompraRepository;
 import com.mobilesco.mobilesco_back.modules.compra.infrastructure.out.persistence.repositories.DetalleCompraRepository;
+import com.mobilesco.mobilesco_back.modules.insumo.domain.models.CostoCotizacionCalculo;
 import com.mobilesco.mobilesco_back.modules.insumo.domain.models.InsumoModel;
 import com.mobilesco.mobilesco_back.modules.kardex.domain.models.MovimientoInsumoModel;
 import com.mobilesco.mobilesco_back.modules.insumo.infrastructure.out.persistence.repositories.InsumoRepository;
@@ -137,6 +138,7 @@ public class KardexService {
         
         MovimientoInsumoModel saved = kardexRepository.save(movimiento);
         log.info("Movimiento registrado con ID: {}", saved.getId());
+        recalcularCostoCotizacion(insumo);
         
         return mapToResponseDTO(saved);
     }
@@ -271,6 +273,25 @@ public class KardexService {
         log.info("Reversa de salida registrada con ID: {}", saved.getId());
 
         return mapToResponseDTO(saved);
+    }
+
+    /**
+     * El costo de cotizacion se calcula con las entradas por compra del kardex;
+     * los ajustes y devoluciones no participan porque no traen un precio propio.
+     */
+    @Transactional
+    public void recalcularCostoCotizacion(InsumoModel insumo) {
+        if (insumo == null || insumo.isConjunto() || insumo.getId() == null) return;
+        List<CostoCotizacionCalculo.EntradaCompra> entradas = kardexRepository.findEntradasCompra(insumo.getId()).stream()
+                .map(m -> new CostoCotizacionCalculo.EntradaCompra(
+                        m.getId(), m.getFecha(),
+                        m.getCantidad() == null ? 0 : m.getCantidad(),
+                        m.getCostoUnitario() == null ? 0 : m.getCostoUnitario()))
+                .toList();
+        CostoCotizacionCalculo.Resultado resultado = CostoCotizacionCalculo.calcular(entradas, LocalDateTime.now());
+        if (resultado == null) return;
+        insumo.aplicarCostoCalculado(resultado);
+        insumoRepository.save(insumo);
     }
 
     /**

@@ -308,6 +308,10 @@ public class ProductoService {
                             .costoUnitario(costoUnitarioSeguro)
                             .fechaCostoCotizacion(pi.getFechaCostoCotizacionVigente())
                             .subtotal(subtotal)
+                            .costoMaterialesUnitario(pi.getInsumo().isConjunto() ? pi.getInsumo().getCostoMaterialesConjunto() : null)
+                            .costoManoObraUnitario(pi.getInsumo().isConjunto() ? pi.getInsumo().getCostoManoObraConjunto() : null)
+                            .minutosManoObraUnitario(pi.getInsumo().isConjunto() ? pi.getInsumo().getMinutosManoObraConjunto() : null)
+                            .operacionesComplemento(com.mobilesco.mobilesco_back.modules.insumo.application.usecases.ConjuntoInsumoService.operaciones(pi.getInsumo()))
                             .fechaRegistro(pi.getFechaRegistro())
                             .fechaActualizacion(pi.getFechaActualizacion())
                             .build();
@@ -358,13 +362,25 @@ public class ProductoService {
         double tiempoOperacionesMinutos = operaciones.stream()
                 .mapToDouble(item -> nz(item.getTiempoTotal()))
                 .sum();
+        // La mano de obra de los complementos ya va en el costo del insumo; sus minutos tambien absorben CIF.
+        double costoManoObraComplementos = insumos.stream()
+                .filter(ProductoInsumoResponseDTO::isConjunto)
+                .map(item -> CostoDecimal.de(item.getCantidadConDesperdicio())
+                        .multiply(CostoDecimal.de(item.getCostoManoObraUnitario())))
+                .reduce(BigDecimal.ZERO, BigDecimal::add).doubleValue();
+        double tiempoComplementosMinutos = insumos.stream()
+                .filter(ProductoInsumoResponseDTO::isConjunto)
+                .map(item -> CostoDecimal.de(item.getCantidadConDesperdicio())
+                        .multiply(CostoDecimal.de(item.getMinutosManoObraUnitario())))
+                .reduce(BigDecimal.ZERO, BigDecimal::add).doubleValue();
+        double minutosBaseCif = tiempoOperacionesMinutos + tiempoComplementosMinutos;
         CifResumenDTO resumenCif = costoIndirectoService.obtenerResumen();
         double totalMensualCif = nz(resumenCif.getTotalMensual());
         double tasaCifMinuto = nz(resumenCif.getCostoMinuto());
-        double costoCif = CostoDecimal.de(tiempoOperacionesMinutos)
+        double costoCif = CostoDecimal.de(minutosBaseCif)
                 .multiply(CostoDecimal.de(tasaCifMinuto)).doubleValue();
         List<ProductoCostoIndirectoDTO> costosIndirectos = construirDetalleCif(
-                tiempoOperacionesMinutos,
+                minutosBaseCif,
                 totalMensualCif,
                 nz(resumenCif.getMinutosProductivosMes()));
 
@@ -383,6 +399,8 @@ public class ProductoService {
                 .costoCif(costoCif)
                 .costoTotal(costoTotal)
                 .tiempoOperacionesMinutos(tiempoOperacionesMinutos)
+                .costoManoObraComplementos(costoManoObraComplementos)
+                .tiempoComplementosMinutos(tiempoComplementosMinutos)
                 .tasaCifMinuto(tasaCifMinuto)
                 .cifMensual(totalMensualCif)
                 .minutosProductivosMes(nz(resumenCif.getMinutosProductivosMes()))

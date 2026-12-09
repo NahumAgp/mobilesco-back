@@ -38,7 +38,13 @@ public class InsumoResponseDTO {
     private String columna;
     private Double ultimoCostoCompra;
     private Double costoPromedio;
+    /** Calculado: promedio ponderado de compras (12 meses) o la ultima compra si es mayor. */
     private Double costoCotizacion;
+    private LocalDateTime fechaCostoCotizacion;
+    /** COMPRAS, INICIAL (costo previo conservado hasta la primera compra) o DESPIECE (conjuntos). */
+    private String origenCostoCotizacion;
+    private Double costoPromedioCompras;
+    private Double costoUltimaCompra;
     /** Clasificacion Pareto por valor de existencia: A 80%, B 15%, C 5%. */
     private String clasificacionAbc;
     private Boolean puedeEliminar;

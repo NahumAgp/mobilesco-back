@@ -187,17 +187,26 @@ class CotizacionServiceTest {
     }
 
     @Test
-    void rechazaCostoDeInsumoSinRevisionReciente() {
+    void costoDeInsumoSinCompraRecienteSoloAvisaYNoImpideCotizar() {
         ProductoModel producto = ProductoModel.builder().id(9L).sku("ESC-001").nombre("Pupitre").activo(true).build();
-        when(productoRepository.findById(9L)).thenReturn(Optional.of(producto));
         ProductoEstructuraCostosDTO costos = costosCompletos();
         costos.getInsumos().get(0).setFechaCostoCotizacion(java.time.LocalDateTime.now().minusDays(91));
         when(productoService.obtenerEstructuraCostos(9L)).thenReturn(costos);
-        CotizacionRequestDTO dto = solicitud();
-        dto.setClienteId(null);
 
-        ValidationException error = assertThrows(ValidationException.class, () -> service.crear(dto));
-        assertTrue(error.getMessage().contains("revisión reciente"));
+        var evaluado = service.evaluarCotizable(producto);
+
+        assertTrue(evaluado.isCotizable());
+        assertTrue(evaluado.getFaltantes().isEmpty());
+        assertEquals(1, evaluado.getAvisos().size());
+        assertTrue(evaluado.getAvisos().get(0).contains("sin compra en los últimos 90 días"));
+    }
+
+    @Test
+    void costoDeInsumoConCompraRecienteNoGeneraAvisos() {
+        ProductoEstructuraCostosDTO costos = costosCompletos();
+        costos.getInsumos().get(0).setFechaCostoCotizacion(java.time.LocalDateTime.now().minusDays(5));
+
+        assertTrue(service.avisosCosto(costos).isEmpty());
     }
 
     @Test
@@ -278,6 +287,27 @@ class CotizacionServiceTest {
         assertTrue(resultado.isCotizable());
         assertEquals(new BigDecimal("100.00"), resultado.getCostoTotal());
         verify(productoRepository, never()).buscarActivosParaCotizacion();
+    }
+
+    @Test
+    void permiteCotizarConOperacionesEnCeroMinutosSiHayManoDeObra() {
+        assertTrue(cotizableConOperaciones(operacion(5.0, 10.0), operacion(0.0, 10.0)));
+        assertFalse(cotizableConOperaciones(operacion(0.0, 10.0)));
+        assertFalse(cotizableConOperaciones(operacion(5.0, 10.0), operacion(5.0, 0.0)));
+    }
+
+    private boolean cotizableConOperaciones(ProductoOperacionResponseDTO... operaciones) {
+        ProductoModel producto = ProductoModel.builder().id(9L).sku("MESA").nombre("Mesa").activo(true).build();
+        when(productoRepository.findById(9L)).thenReturn(Optional.of(producto));
+        ProductoEstructuraCostosDTO costos = costosCompletos();
+        costos.setOperaciones(List.of(operaciones));
+        when(productoService.obtenerEstructuraCostos(9L)).thenReturn(costos);
+        return service.obtenerProductoCotizable(9L).isCotizable();
+    }
+
+    private ProductoOperacionResponseDTO operacion(double minutos, double costoMinuto) {
+        return ProductoOperacionResponseDTO.builder().cantidad(1).tiempoTotal(minutos)
+                .costoMinutoOperacion(costoMinuto).importeActividad(minutos * costoMinuto).build();
     }
 
     @Test

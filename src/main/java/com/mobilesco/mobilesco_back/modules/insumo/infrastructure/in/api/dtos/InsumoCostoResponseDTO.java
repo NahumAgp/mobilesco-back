@@ -25,6 +25,10 @@ public class InsumoCostoResponseDTO {
     private Double costoPromedio;
     private Double costoCotizacion;
     private LocalDateTime fechaCostoCotizacion;
+    /** COMPRAS, INICIAL (costo previo conservado hasta la primera compra) o DESPIECE (conjuntos). */
+    private String origenCostoCotizacion;
+    private Double costoPromedioCompras;
+    private Double costoUltimaCompra;
     private Boolean activo;
     private LocalDateTime fechaActualizacion;
 

@@ -36,7 +36,7 @@ public final class ApiPaths {
     public static final String MATERIALES = API_VERSION + "/materiales";
     public static final String IMAGENES = API_VERSION + "/imagenes";
     
-    public static final String CATEGORIA = API_VERSION + "/categorias";//pendiente: Ver si se queda o se integra en LineaProducto|
+    public static final String CATEGORIA = API_VERSION + "/categorias";
     public static final String INSUMOS = API_VERSION + "/insumos";
 
     public static final String CENTRO_TRABAJO = API_VERSION + "/centros-trabajo";

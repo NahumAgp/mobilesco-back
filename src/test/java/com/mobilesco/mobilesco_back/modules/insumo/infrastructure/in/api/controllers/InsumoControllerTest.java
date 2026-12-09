@@ -8,7 +8,6 @@ import java.lang.reflect.Method;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.prepost.PreAuthorize;
 
-import com.mobilesco.mobilesco_back.modules.insumo.infrastructure.in.api.dtos.InsumoCostoCotizacionUpdateDTO;
 import com.mobilesco.mobilesco_back.modules.insumo.infrastructure.in.api.dtos.InsumoCreateDTO;
 import com.mobilesco.mobilesco_back.modules.insumo.infrastructure.in.api.dtos.InsumoEstadoUpdateDTO;
 import com.mobilesco.mobilesco_back.modules.insumo.infrastructure.in.api.dtos.InsumoUpdateDTO;
@@ -43,9 +42,7 @@ class InsumoControllerTest {
 
     @Test
     void endpointsDeCostosDeInsumosRequierenPermisoDeCostos() throws Exception {
-        assertPreAuthorize("listarCostos", PERMISO_GESTION_COSTOS_INSUMOS, Integer.class, Integer.class, String.class, String.class, String.class);
-        assertPreAuthorize("actualizarCostoCotizacion", "hasAuthority('VIEW_INVENTORY') and hasAuthority('ACTION_INSUMOS_COSTS')", Long.class, InsumoCostoCotizacionUpdateDTO.class);
-    }
+        assertPreAuthorize("listarCostos", PERMISO_GESTION_COSTOS_INSUMOS, Integer.class, Integer.class, String.class, String.class, String.class);    }
 
     private void assertPreAuthorize(String methodName, String expectedValue, Class<?>... parameterTypes) throws Exception {
         Method method = InsumoController.class.getMethod(methodName, parameterTypes);

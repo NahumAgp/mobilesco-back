@@ -52,12 +52,6 @@ import lombok.extern.slf4j.Slf4j;
 public class InsumoService {
 
     private static final int PAGE_SIZE = 10;
-    private static final List<String> ROLES_COSTOS = List.of(
-            "ROLE_ADMIN",
-            "ROLE_SUPER_ADMIN",
-            "ROLE_DIRECTOR_GENERAL",
-            "ROLE_SUBDIRECCION_ADMINISTRATIVA"
-    );
     private static final List<String> ROLES_GESTION_INSUMOS = List.of(
             "ROLE_ADMIN",
             "ROLE_SUPER_ADMIN",
@@ -126,11 +120,6 @@ public class InsumoService {
         insumo.setUbicacion(dto.getUbicacion());
         insumo.setFila(dto.getFila());
         insumo.setColumna(dto.getColumna());
-        if (dto.getCostoCotizacion() != null && !Objects.equals(insumo.getCostoCotizacion(), dto.getCostoCotizacion())) {
-            validarPermisoGestionCostos();
-            insumo.setCostoCotizacion(dto.getCostoCotizacion());
-            insumo.setFechaCostoCotizacion(LocalDateTime.now());
-        }
         
         if (dto.getStockMinimo() != null) {
             validarStockNoNegativoFinito(dto.getStockMinimo(), "stock mínimo");
@@ -190,10 +179,6 @@ public InsumoResponseDTO crear(InsumoCreateDTO dto) {
         codigoInicial = generarCodigoTemporal();
     }
 
-    if (dto.getCostoCotizacion() != null) {
-        validarPermisoGestionCostos();
-    }
-
     // Crear entidad
     InsumoModel insumo = InsumoModel.builder()
             .codigo(codigoInicial.trim())
@@ -203,8 +188,6 @@ public InsumoResponseDTO crear(InsumoCreateDTO dto) {
             .ubicacion(dto.getUbicacion())
             .fila(dto.getFila())
             .columna(dto.getColumna())
-            .costoCotizacion(dto.getCostoCotizacion())
-            .fechaCostoCotizacion(dto.getCostoCotizacion() == null ? null : LocalDateTime.now())
             .unidadMedida(unidadMedida)
             .stockMinimo(stockMinimo)  // ✅ Ya es Double, no hay unboxing
             .stockActual(stockActual)
@@ -318,22 +301,6 @@ public InsumoResponseDTO crear(InsumoCreateDTO dto) {
                 insumos.getTotalElements(),
                 insumos.getTotalPages()
         );
-    }
-
-    @Transactional
-    public InsumoCostoResponseDTO actualizarCostoCotizacion(Long id, Double costoCotizacion) {
-        InsumoModel insumo = insumoRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Insumo no encontrado con id: " + id));
-        if (insumo.isConjunto()) throw new ValidationException("El costo del conjunto se calcula desde su despiece");
-
-        if (costoCotizacion == null || costoCotizacion <= 0) {
-            throw new ValidationException("El costo de cotizacion debe ser mayor a 0");
-        }
-
-        validarPermisoGestionCostos();
-        insumo.setCostoCotizacion(costoCotizacion);
-        insumo.setFechaCostoCotizacion(LocalDateTime.now());
-        return mapToCostoResponseDTO(insumoRepository.save(insumo));
     }
 
     @Transactional
@@ -491,26 +458,10 @@ public InsumoResponseDTO crear(InsumoCreateDTO dto) {
         return value == null ? "" : value;
     }
 
-    private void validarPermisoGestionCostos() {
-        if (!puedeGestionarCostos()) {
-            throw new ValidationException("No tienes permisos para modificar costos de cotizacion");
-        }
-    }
-
     private void validarPermisoGestionInsumos() {
         if (!puedeGestionarInsumos()) {
             throw new ValidationException("No tienes permisos para gestionar insumos");
         }
-    }
-
-    private boolean puedeGestionarCostos() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !authentication.isAuthenticated()) {
-            return false;
-        }
-
-        return authentication.getAuthorities().stream()
-                .anyMatch(authority -> ROLES_COSTOS.contains(authority.getAuthority()));
     }
 
     private boolean puedeGestionarInsumos() {
@@ -709,6 +660,10 @@ public InsumoResponseDTO crear(InsumoCreateDTO dto) {
                         ? kardexService.calcularCostoPromedio(insumoId)
                         : metadata.costosPromedio().getOrDefault(insumoId, 0.0))
                 .costoCotizacion(insumo.getCostoCotizacion())
+                .fechaCostoCotizacion(insumo.getFechaCostoCotizacion())
+                .origenCostoCotizacion(origenCostoCotizacion(insumo))
+                .costoPromedioCompras(insumo.getCostoPromedioCompras())
+                .costoUltimaCompra(insumo.getCostoUltimaCompra())
                 .clasificacionAbc(clasificacionesAbc.getOrDefault(insumoId, "C"))
                 .puedeEliminar(metadata == null
                         ? puedeEliminarDefinitivo(insumoId)
@@ -717,6 +672,12 @@ public InsumoResponseDTO crear(InsumoCreateDTO dto) {
                 .fechaRegistro(insumo.getFechaRegistro())
                 .fechaActualizacion(insumo.getFechaActualizacion())
                 .build();
+    }
+
+    /** DESPIECE para conjuntos; COMPRAS o INICIAL para insumos directos; null si aun no hay costo. */
+    private String origenCostoCotizacion(InsumoModel insumo) {
+        if (insumo.isConjunto()) return "DESPIECE";
+        return insumo.getCostoCotizacion() == null ? null : insumo.getOrigenCostoCotizacion();
     }
 
     private InsumoCostoResponseDTO mapToCostoResponseDTO(InsumoModel insumo) {
@@ -741,6 +702,9 @@ public InsumoResponseDTO crear(InsumoCreateDTO dto) {
                         : metadata.costosPromedio().getOrDefault(insumoId, 0.0))
                 .costoCotizacion(insumo.getCostoCotizacion())
                 .fechaCostoCotizacion(insumo.getFechaCostoCotizacion())
+                .origenCostoCotizacion(origenCostoCotizacion(insumo))
+                .costoPromedioCompras(insumo.getCostoPromedioCompras())
+                .costoUltimaCompra(insumo.getCostoUltimaCompra())
                 .activo(insumo.getActivo())
                 .fechaActualizacion(insumo.getFechaActualizacion())
                 .build();

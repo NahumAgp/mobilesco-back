@@ -91,17 +91,17 @@ class ProductoServiceCatalogoPublicoTest {
     }
 
     @Test
-    void usaFechaDelCostoEspecificoDeVarianteAunqueInsumoNoTengaRevisionGeneral() {
-        LocalDateTime fechaCarga = LocalDateTime.now().minusDays(3);
+    void usaElCostoCalculadoDelInsumoAunqueElRenglonConserveUnCostoInicial() {
+        LocalDateTime fechaCompra = LocalDateTime.now().minusDays(3);
         UnidadMedidaModel unidad = new UnidadMedidaModel();
         unidad.setSimbolo("pza");
         InsumoModel insumo = InsumoModel.builder().id(259L).nombre("Concha infantil amarilla")
-                .unidadMedida(unidad).costoCotizacion(91.0).build();
+                .unidadMedida(unidad).costoCotizacion(120.0).fechaCostoCotizacion(fechaCompra).build();
         ProductoModel producto = ProductoModel.builder().id(34L).sku("ESC-01-P-AM")
                 .nombre("Concha preescolar amarilla").build();
         ProductoInsumoModel renglon = ProductoInsumoModel.builder().producto(producto).insumo(insumo)
                 .cantidad(1.0).desperdicioPorcentaje(0.0).costoUnitarioInicial(91.0)
-                .fechaRegistro(fechaCarga).build();
+                .fechaRegistro(LocalDateTime.now().minusDays(400)).build();
         when(productoRepository.findById(34L)).thenReturn(Optional.of(producto));
         when(productoInsumoRepository.findByProductoId(34L)).thenReturn(List.of(renglon));
         when(costoIndirectoService.obtenerResumen()).thenReturn(CifResumenDTO.builder()
@@ -109,8 +109,42 @@ class ProductoServiceCatalogoPublicoTest {
 
         var estructura = service.obtenerEstructuraCostos(34L);
 
-        assertEquals(91.0, estructura.getInsumos().get(0).getCostoUnitario());
-        assertEquals(fechaCarga, estructura.getInsumos().get(0).getFechaCostoCotizacion());
+        assertEquals(120.0, estructura.getInsumos().get(0).getCostoUnitario());
+        assertEquals(fechaCompra, estructura.getInsumos().get(0).getFechaCostoCotizacion());
+    }
+
+    @Test
+    void complementoFabricadoAportaManoDeObraYMinutosAlCif() {
+        UnidadMedidaModel unidad = new UnidadMedidaModel();
+        unidad.setSimbolo("pza");
+        InsumoModel triplay = InsumoModel.builder().id(1L).nombre("Triplay").unidadMedida(unidad).costoCotizacion(320.0).build();
+        InsumoModel asiento = InsumoModel.builder().id(2L).nombre("Asiento natural").conjunto(true).unidadMedida(unidad).build();
+        asiento.getComponentes().add(com.mobilesco.mobilesco_back.modules.insumo.domain.models.ComponenteInsumoModel.builder()
+                .conjunto(asiento).insumo(triplay).cantidad(0.0625).build());
+        asiento.getOperacionesConjunto().add(com.mobilesco.mobilesco_back.modules.insumo.domain.models.OperacionConjuntoModel.builder()
+                .conjunto(asiento).cantidad(1.0).tiempoMinutos(10.0)
+                .operacion(com.mobilesco.mobilesco_back.modules.operacion.domain.models.OperacionModel.builder()
+                        .id(5L).nombre("Lijado").costoMinuto(0.8).activo(true).build())
+                .build());
+        ProductoModel producto = ProductoModel.builder().id(35L).sku("SN01").nombre("Silla natural").build();
+        ProductoInsumoModel renglon = ProductoInsumoModel.builder().producto(producto).insumo(asiento)
+                .cantidad(2.0).desperdicioPorcentaje(0.0).build();
+        when(productoRepository.findById(35L)).thenReturn(Optional.of(producto));
+        when(productoInsumoRepository.findByProductoId(35L)).thenReturn(List.of(renglon));
+        when(costoIndirectoService.obtenerResumen()).thenReturn(CifResumenDTO.builder()
+                .configuracionId(1L).totalMensual(1000.0).minutosProductivosMes(1000.0).costoMinuto(1.0).build());
+
+        var estructura = service.obtenerEstructuraCostos(35L);
+
+        // Por asiento: materiales 20 + mano de obra 8 = 28; dos asientos = 56 y 20 minutos de CIF.
+        var linea = estructura.getInsumos().get(0);
+        assertEquals(28.0, linea.getCostoUnitario(), 1e-9);
+        assertEquals(20.0, linea.getCostoMaterialesUnitario(), 1e-9);
+        assertEquals(8.0, linea.getCostoManoObraUnitario(), 1e-9);
+        assertEquals(16.0, estructura.getCostoManoObraComplementos(), 1e-9);
+        assertEquals(20.0, estructura.getTiempoComplementosMinutos(), 1e-9);
+        assertEquals(20.0, estructura.getCostoCif(), 1e-9);
+        assertEquals(76.0, estructura.getCostoTotal(), 1e-9);
     }
 
     @Test

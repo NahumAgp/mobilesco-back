@@ -18,4 +18,6 @@ public class ProductoCotizableDTO {
     private boolean cotizable;
     private BigDecimal costoTotal;
     private List<String> faltantes;
+    /** Avisos que no impiden cotizar, como insumos sin compra reciente. */
+    private List<String> avisos;
 }

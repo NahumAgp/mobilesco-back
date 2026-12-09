@@ -1,11 +1,11 @@
 package com.mobilesco.mobilesco_back.modules.insumo.domain.models;
 
 import java.time.LocalDateTime;
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import com.mobilesco.mobilesco_back.modules.unidadmedida.domain.models.UnidadMedidaModel;
@@ -70,8 +70,21 @@ public class InsumoModel {
     @Column(name = "costo_cotizar", precision = 18, scale = 6)
     private Double costoCotizacion;
 
+    /** Fecha de la ultima compra que fijo el costo (o del costo inicial heredado). */
     @Column(name = "fecha_costo_cotizacion")
     private LocalDateTime fechaCostoCotizacion;
+
+    /** COMPRAS cuando sale del kardex; INICIAL cuando conserva el costo capturado antes de su primera compra. */
+    @Column(name = "origen_costo_cotizacion", length = 20)
+    private String origenCostoCotizacion;
+
+    @Convert(converter = CostoDecimalConverter.class)
+    @Column(name = "costo_promedio_compras", precision = 18, scale = 6)
+    private Double costoPromedioCompras;
+
+    @Convert(converter = CostoDecimalConverter.class)
+    @Column(name = "costo_ultima_compra", precision = 18, scale = 6)
+    private Double costoUltimaCompra;
 
     @Column(nullable = false)
     @Builder.Default
@@ -82,8 +95,24 @@ public class InsumoModel {
     @JsonIgnore
     private List<ComponenteInsumoModel> componentes = new ArrayList<>();
 
+    /** Mano de obra propia de un complemento fabricado (asiento, respaldo, paleta...). */
+    @OneToMany(mappedBy = "conjunto", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("orden ASC, id ASC")
+    @Builder.Default
+    @JsonIgnore
+    private List<OperacionConjuntoModel> operacionesConjunto = new ArrayList<>();
+
     // Los conjuntos mantienen referencias al despiece vigente, nunca copias del costo.
+    // Costo del complemento por pieza = materiales + mano de obra propia.
     public Double getCostoCotizacion() {
+        if (!conjunto) return costoCotizacion;
+        Double materiales = getCostoMaterialesConjunto();
+        if (materiales == null) return null;
+        return materiales + getCostoManoObraConjunto();
+    }
+
+    /** Suma de materiales por pieza; null si algun material no tiene costo. */
+    public Double getCostoMaterialesConjunto() {
         if (!conjunto) return costoCotizacion;
         double total = 0;
         for (var componente : componentes) {
@@ -92,6 +121,17 @@ public class InsumoModel {
             total += componente.getCantidad() * costo;
         }
         return total;
+    }
+
+    public double getCostoManoObraConjunto() {
+        if (!conjunto || operacionesConjunto == null) return 0.0;
+        return operacionesConjunto.stream().mapToDouble(OperacionConjuntoModel::getImporte).sum();
+    }
+
+    /** Minutos de mano de obra por pieza; sirven de base para el CIF del producto. */
+    public double getMinutosManoObraConjunto() {
+        if (!conjunto || operacionesConjunto == null) return 0.0;
+        return operacionesConjunto.stream().mapToDouble(OperacionConjuntoModel::getMinutosTotales).sum();
     }
 
     public LocalDateTime getFechaCostoCotizacion() {
@@ -105,12 +145,14 @@ public class InsumoModel {
         return masAntigua;
     }
 
-    public void invalidarRevisionSiCompraDifiere(Double nuevoCosto) {
-        if (conjunto || nuevoCosto == null || nuevoCosto <= 0 || costoCotizacion == null || costoCotizacion <= 0) return;
-        BigDecimal referencia = BigDecimal.valueOf(nuevoCosto);
-        BigDecimal diferencia = BigDecimal.valueOf(costoCotizacion).subtract(referencia).abs();
-        if (diferencia.compareTo(referencia.multiply(new BigDecimal("0.15"))) >= 0)
-            fechaCostoCotizacion = null;
+    /** El costo de cotizacion no se captura: lo fija la regla de {@link CostoCotizacionCalculo}. */
+    public void aplicarCostoCalculado(CostoCotizacionCalculo.Resultado resultado) {
+        if (conjunto || resultado == null) return;
+        costoCotizacion = resultado.costo();
+        costoPromedioCompras = resultado.promedio();
+        costoUltimaCompra = resultado.ultimoCosto();
+        fechaCostoCotizacion = resultado.fechaUltimaCompra();
+        origenCostoCotizacion = CostoCotizacionCalculo.ORIGEN_COMPRAS;
     }
 
     public void exigirInsumoDirecto() {

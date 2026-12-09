@@ -28,4 +28,10 @@ public class ConjuntoInsumoController {
     public ConjuntoInsumoDTO actualizar(@PathVariable Long id, @Valid @RequestBody ConjuntoInsumoDTO dto) {
         return service.guardar(id, dto);
     }
+
+    @PatchMapping("/{id}/estado")
+    @PreAuthorize("hasAuthority('VIEW_INPUT_SETS') and hasAuthority('ACTION_INPUT_SETS_EDIT')")
+    public ConjuntoInsumoDTO cambiarEstado(@PathVariable Long id, @RequestParam boolean activo) {
+        return service.cambiarEstado(id, activo);
+    }
 }

@@ -124,9 +124,12 @@ class ProductoCreacionCompletaServiceTest {
         when(materialService.crear(any())).thenReturn(materialRespuesta(50L));
         when(colorService.crear(any())).thenReturn(colorRespuesta(60L));
         when(productoService.crear(any())).thenReturn(producto(70L));
+        when(modeloService.obtenerPorId(30L)).thenReturn(modeloRespuesta(30L));
 
         var response = service.crear(request);
 
+        verify(modeloService).agregarMateriales(30L, java.util.Set.of(50L));
+        assertEquals(30L, response.getModelo().getId());
         ArgumentCaptor<ProductoCreateDTO> productoCaptor = ArgumentCaptor.forClass(ProductoCreateDTO.class);
         verify(productoService).crear(productoCaptor.capture());
         ProductoCreateDTO payload = productoCaptor.getValue();

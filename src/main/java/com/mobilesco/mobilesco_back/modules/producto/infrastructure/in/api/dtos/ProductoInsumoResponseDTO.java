@@ -36,6 +36,11 @@ public class ProductoInsumoResponseDTO {
     private Double costoUnitario;      // Costo de cotizacion del insumo
     private LocalDateTime fechaCostoCotizacion;
     private Double subtotal;           
+    // Desglose por pieza cuando el insumo es un complemento fabricado (asiento, respaldo, paleta...).
+    private Double costoMaterialesUnitario;
+    private Double costoManoObraUnitario;
+    private Double minutosManoObraUnitario;
+    private java.util.List<com.mobilesco.mobilesco_back.modules.insumo.infrastructure.in.api.dtos.ConjuntoInsumoDTO.Operacion> operacionesComplemento;
     private LocalDateTime fechaRegistro;
     private LocalDateTime fechaActualizacion;
 }

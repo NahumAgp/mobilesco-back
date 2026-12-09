@@ -79,10 +79,10 @@ public class DataSeeder {
             } else {
                 actualizados.add(permiso);
             }
-            permiso.setNombre(definition.nombre());
-            permiso.setModulo(definition.modulo());
-            permiso.setVista(definition.vista());
-            permiso.setDescripcion(definition.descripcion());
+            permiso.setNombre(definition.nombre().toUpperCase(Locale.ROOT));
+            permiso.setModulo(definition.modulo().toUpperCase(Locale.ROOT));
+            permiso.setVista(definition.vista().toUpperCase(Locale.ROOT));
+            permiso.setDescripcion(definition.descripcion().toUpperCase(Locale.ROOT));
             permiso.setRuta(definition.ruta());
             permiso.setTipo(definition.tipo());
             permiso.setActivo(true);

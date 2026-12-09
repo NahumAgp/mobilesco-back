@@ -2,9 +2,12 @@ package com.mobilesco.mobilesco_back.modules.producto.application.usecases;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -153,6 +156,7 @@ public class ProductoCreacionCompletaService {
         });
 
         List<ProductoCreadoDTO> productos = new ArrayList<>();
+        Map<Long, Set<Long>> materialesPorModelo = new LinkedHashMap<>();
         for (VarianteBorradorDTO borrador : dto.getVariantes()) {
             ProductoCreateDTO payload = new ProductoCreateDTO();
             payload.setNombre(normalizarNombreProducto(borrador.getNombre()));
@@ -172,9 +176,16 @@ public class ProductoCreacionCompletaService {
 
             ProductoResponseDTO creado = productoService.crear(payload);
             productos.add(new ProductoCreadoDTO(borrador.getClientRef(), creado));
+            materialesPorModelo.computeIfAbsent(payload.getModeloId(), id -> new LinkedHashSet<>())
+                    .add(payload.getMaterialId());
         }
 
-        if (modeloResultado == null && !dto.getVariantes().isEmpty()) {
+        // El modelo debe conocer los materiales de sus variantes para capturar insumos por material.
+        materialesPorModelo.forEach(modeloService::agregarMateriales);
+
+        if (modeloResultado != null) {
+            modeloResultado = modeloService.obtenerPorId(modeloResultado.getId());
+        } else if (!dto.getVariantes().isEmpty()) {
             Long modeloId = dto.getVariantes().get(0).getModeloId();
             if (modeloId != null) {
                 modeloResultado = modeloService.obtenerPorId(modeloId);

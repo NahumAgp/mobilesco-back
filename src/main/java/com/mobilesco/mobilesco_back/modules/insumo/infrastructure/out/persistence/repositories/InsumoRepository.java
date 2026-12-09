@@ -21,6 +21,14 @@ public interface InsumoRepository extends JpaRepository<InsumoModel, Long> {
     @EntityGraph(attributePaths = {"unidadMedida", "componentes.insumo.unidadMedida"})
     List<InsumoModel> findByConjuntoTrueOrderByNombreAsc();
 
+    /** [conjuntoId, productos que lo usan] */
+    @Query("SELECT pi.insumo.id, COUNT(pi) FROM ProductoInsumoModel pi WHERE pi.insumo.conjunto = true GROUP BY pi.insumo.id")
+    List<Object[]> contarProductosPorConjunto();
+
+    /** [conjuntoId, plantillas por nivel que lo usan] */
+    @Query("SELECT ni.insumo.id, COUNT(ni) FROM NivelInsumoModel ni WHERE ni.insumo.conjunto = true GROUP BY ni.insumo.id")
+    List<Object[]> contarPlantillasPorConjunto();
+
     @Query("SELECT COUNT(c) > 0 FROM ComponenteInsumoModel c WHERE c.insumo.id = :id")
     boolean esComponente(@Param("id") Long id);
 

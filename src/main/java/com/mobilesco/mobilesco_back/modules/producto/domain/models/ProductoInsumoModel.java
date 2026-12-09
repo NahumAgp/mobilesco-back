@@ -76,13 +76,12 @@ public class ProductoInsumoModel {
     @Column(name = "fecha_actualizacion", nullable = false)
     private LocalDateTime fechaActualizacion;
 
+    /** Siempre el costo de cotizacion calculado del insumo; el costo inicial por producto ya no se usa (V40). */
     public double getCostoUnitarioVigente() {
-        if (costoUnitarioInicial != null) return costoUnitarioInicial;
         return insumo != null && insumo.getCostoCotizacion() != null ? insumo.getCostoCotizacion() : 0.0;
     }
 
     public LocalDateTime getFechaCostoCotizacionVigente() {
-        if (costoUnitarioInicial != null) return fechaRegistro;
         return insumo != null ? insumo.getFechaCostoCotizacion() : null;
     }
 

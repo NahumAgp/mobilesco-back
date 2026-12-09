@@ -30,7 +30,6 @@ public interface ProductoRepository extends JpaRepository<ProductoModel, Long> {
             LEFT JOIN FETCH p.modelo m
             LEFT JOIN FETCH m.familia f
             LEFT JOIN FETCH f.linea l
-            LEFT JOIN FETCH p.linea pl
             WHERE p.activo = true
             ORDER BY p.nombre ASC
             """)
@@ -57,8 +56,6 @@ public interface ProductoRepository extends JpaRepository<ProductoModel, Long> {
     @Query("SELECT p FROM ProductoModel p WHERE LOWER(p.nombre) LIKE LOWER(CONCAT('%', :nombre, '%'))")
     List<ProductoModel> buscarPorNombre(@Param("nombre") String nombre);
         
-    List<ProductoModel> findByLineaId(Long lineaId);
-    
     List<ProductoModel> findByModeloId(Long modeloId);
 
     @Query("""

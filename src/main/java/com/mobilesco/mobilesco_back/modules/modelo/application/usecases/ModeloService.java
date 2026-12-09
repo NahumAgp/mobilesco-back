@@ -395,6 +395,29 @@ public class ModeloService {
         return busqueda == null || busqueda.isBlank() ? null : busqueda.trim();
     }
 
+    /** Agrega al modelo los materiales que usan sus variantes, sin quitar los que ya tenía. */
+    @Transactional
+    public void agregarMateriales(Long modeloId, java.util.Collection<Long> materialIds) {
+        if (materialIds == null || materialIds.isEmpty()) {
+            return;
+        }
+        ModeloModel modelo = modeloRepository.findById(modeloId)
+                .orElseThrow(() -> new NotFoundException("Modelo no encontrado con ID: " + modeloId));
+        Set<Long> actuales = modelo.getMateriales().stream().map(MaterialModel::getId).collect(Collectors.toSet());
+        boolean cambio = false;
+        for (Long materialId : new LinkedHashSet<>(materialIds)) {
+            if (materialId == null || actuales.contains(materialId)) {
+                continue;
+            }
+            modelo.getMateriales().add(materialRepository.findById(materialId)
+                    .orElseThrow(() -> new NotFoundException("Material no encontrado con ID: " + materialId)));
+            cambio = true;
+        }
+        if (cambio) {
+            modeloRepository.save(modelo);
+        }
+    }
+
     @Transactional(readOnly = true)
     public ModeloResponseDTO obtenerPorId(Long id) {
         ModeloModel modelo = modeloRepository.findById(id)
@@ -1092,10 +1115,8 @@ public class ModeloService {
             if (item.getCantidad() == null || item.getCantidad() <= 0) {
                 throw new BadRequestException("La cantidad del insumo debe ser mayor a cero en la categoria " + nivel.getNombre());
             }
-            if (item.getCostoUnitarioInicial() != null
-                    && (!Double.isFinite(item.getCostoUnitarioInicial()) || item.getCostoUnitarioInicial() <= 0)) {
-                throw new BadRequestException("El costo de plantilla del insumo debe ser mayor a cero en la categoria " + nivel.getNombre());
-            }
+            // El costo de cotizacion del insumo se calcula con sus compras; la plantilla ya no guarda costos propios.
+            item.setCostoUnitarioInicial(null);
             item.setDesperdicioPorcentaje(validarDesperdicioInsumo(nivel, item.getDesperdicioPorcentaje()));
             plantilla.put(key, item);
         }

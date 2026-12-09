@@ -34,11 +34,13 @@ import com.mobilesco.mobilesco_back.modules.familia.domain.models.FamiliaModel;
 import com.mobilesco.mobilesco_back.modules.linea.domain.models.LineaModel;
 import com.mobilesco.mobilesco_back.modules.modelo.domain.models.ModeloModel;
 import com.mobilesco.mobilesco_back.modules.nivel.domain.models.NivelModel;
+import com.mobilesco.mobilesco_back.modules.producto.application.usecases.ModeloAvanceService;
 import com.mobilesco.mobilesco_back.modules.producto.application.usecases.ProductoService;
 import com.mobilesco.mobilesco_back.modules.producto.application.usecases.ProductoCreacionCompletaService;
 import com.mobilesco.mobilesco_back.modules.producto.application.usecases.ProductoReclasificacionService;
 import com.mobilesco.mobilesco_back.modules.producto.application.usecases.ProductoSkuValidacionService;
 import com.mobilesco.mobilesco_back.modules.producto.domain.models.ProductoModel;
+import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ModeloAvanceDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ProductoCreateDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ProductoCreacionCompletaDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ProductoCreacionCompletaResponseDTO;
@@ -66,6 +68,7 @@ public class ProductoController {
     private final ProductoCreacionCompletaService productoCreacionCompletaService;
     private final ProductoReclasificacionService productoReclasificacionService;
     private final ProductoSkuValidacionService productoSkuValidacionService;
+    private final ModeloAvanceService modeloAvanceService;
 
     @Operation(summary = "Crear producto")
     @PostMapping
@@ -159,6 +162,12 @@ public class ProductoController {
     @GetMapping("/por-modelo/{modeloId}")
     public ResponseEntity<List<ProductoResponseDTO>> obtenerPorModelo(@PathVariable Long modeloId) {
         return ResponseEntity.ok(productoService.obtenerCompletosPorModelo(modeloId));
+    }
+
+    @Operation(summary = "Qué le falta a cada variante del modelo para poder cotizarse")
+    @GetMapping("/modelo/{modeloId}/avance")
+    public ResponseEntity<ModeloAvanceDTO> obtenerAvancePorModelo(@PathVariable Long modeloId) {
+        return ResponseEntity.ok(modeloAvanceService.obtener(modeloId));
     }
 
     @Operation(summary = "Obtener ficha del mueble (modelo) con todas sus variantes")

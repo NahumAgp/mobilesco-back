@@ -74,8 +74,10 @@ class PermissionEnforcementFilterTest {
         assertEquals(200, ejecutar("GET", "/api/v1/insumos/conjuntos").getStatus());
         assertEquals(403, ejecutar("POST", "/api/v1/insumos/conjuntos").getStatus());
         assertEquals(403, ejecutar("PUT", "/api/v1/insumos/conjuntos/7").getStatus());
+        assertEquals(403, ejecutar("PATCH", "/api/v1/insumos/conjuntos/7/estado").getStatus());
 
         autenticar("VIEW_INPUT_SETS", "ACTION_INPUT_SETS_CREATE", "ACTION_INPUT_SETS_EDIT");
+        assertEquals(200, ejecutar("PATCH", "/api/v1/insumos/conjuntos/7/estado").getStatus());
         assertEquals(200, ejecutar("POST", "/api/v1/insumos/conjuntos").getStatus());
         assertEquals(200, ejecutar("PUT", "/api/v1/insumos/conjuntos/7").getStatus());
     }

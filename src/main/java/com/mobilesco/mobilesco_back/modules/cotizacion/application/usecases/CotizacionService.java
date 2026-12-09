@@ -317,6 +317,12 @@ public class CotizacionService {
         return mapear(cotizacionRepository.save(cotizacion));
     }
 
+    /** Revisa si una variante ya tiene todo lo necesario para cotizarse, sin exigir que esté activa. */
+    @Transactional(readOnly = true)
+    public ProductoCotizableDTO evaluarCotizable(ProductoModel producto) {
+        return evaluarProducto(producto);
+    }
+
     private ProductoCotizableDTO evaluarProducto(ProductoModel producto) {
         try {
             ProductoEstructuraCostosDTO costos = costosValidos(producto);
@@ -326,7 +332,7 @@ public class CotizacionService {
                             ? null : producto.getModelo().getFamilia().getNombre())
                     .imagenPrincipalUrl(imagenPrincipal(producto))
                     .cotizable(true).costoTotal(moneda(costos.getCostoTotal()))
-                    .faltantes(List.of()).build();
+                    .faltantes(List.of()).avisos(avisosCosto(costos)).build();
         } catch (RuntimeException ex) {
             return ProductoCotizableDTO.builder().id(producto.getId()).sku(producto.getSku())
                     .nombre(producto.getNombre()).modelo(producto.getModelo() == null ? null : producto.getModelo().getNombre())
@@ -334,7 +340,8 @@ public class CotizacionService {
                             ? null : producto.getModelo().getFamilia().getNombre())
                     .imagenPrincipalUrl(imagenPrincipal(producto))
                     .cotizable(false).costoTotal(BigDecimal.ZERO)
-                    .faltantes(List.of(ex.getMessage() == null ? "Esquema de costos incompleto" : ex.getMessage())).build();
+                    .faltantes(List.of(ex.getMessage() == null ? "Esquema de costos incompleto" : ex.getMessage()))
+                    .avisos(List.of()).build();
         }
     }
 
@@ -354,8 +361,7 @@ public class CotizacionService {
                 producto.getModelo() == null ? null : producto.getModelo().getNombre(),
                 producto.getModelo() == null || producto.getModelo().getFamilia() == null ? null : producto.getModelo().getFamilia().getNombre(),
                 producto.getModelo() == null || producto.getModelo().getFamilia() == null || producto.getModelo().getFamilia().getLinea() == null
-                        ? null : producto.getModelo().getFamilia().getLinea().getNombre(),
-                producto.getLinea() == null ? null : producto.getLinea().getNombre()));
+                        ? null : producto.getModelo().getFamilia().getLinea().getNombre()));
         return tokens.stream().allMatch(texto::contains);
     }
 
@@ -364,7 +370,7 @@ public class CotizacionService {
                 && producto.getModelo().getFamilia().getLinea() != null) {
             return producto.getModelo().getFamilia().getLinea().getNombre();
         }
-        return producto.getLinea() == null ? null : producto.getLinea().getNombre();
+        return null;
     }
 
     private String normalizar(String valor) {
@@ -374,18 +380,33 @@ public class CotizacionService {
                 .toLowerCase(Locale.ROOT).trim();
     }
 
+    /**
+     * El costo de cotizacion de los insumos se calcula con sus compras. Si la ultima compra
+     * (o el costo inicial heredado) tiene mas de 90 dias solo se avisa: no impide cotizar.
+     */
+    List<String> avisosCosto(ProductoEstructuraCostosDTO costos) {
+        if (costos.getInsumos() == null) return List.of();
+        LocalDateTime limite = LocalDateTime.now().minusDays(DIAS_VIGENCIA_COSTO_INSUMO);
+        long antiguos = costos.getInsumos().stream()
+                .filter(i -> i.getFechaCostoCotizacion() == null || i.getFechaCostoCotizacion().isBefore(limite))
+                .count();
+        if (antiguos == 0) return List.of();
+        return List.of(antiguos == 1
+                ? "1 insumo sin compra en los últimos " + DIAS_VIGENCIA_COSTO_INSUMO + " días; su costo puede estar desactualizado"
+                : antiguos + " insumos sin compra en los últimos " + DIAS_VIGENCIA_COSTO_INSUMO + " días; su costo puede estar desactualizado");
+    }
+
     private ProductoEstructuraCostosDTO costosValidos(ProductoModel producto) {
         ProductoEstructuraCostosDTO c = productoService.obtenerEstructuraCostos(producto.getId());
         List<String> faltantes = new ArrayList<>();
         if (c.getInsumos() == null || c.getInsumos().isEmpty()) faltantes.add("insumos");
         else if (c.getInsumos().stream().anyMatch(i -> nz(i.getCantidad()) <= 0 || nz(i.getCostoUnitario()) <= 0))
             faltantes.add("cantidades o costos de insumos");
-        else if (c.getInsumos().stream().anyMatch(i -> i.getFechaCostoCotizacion() == null
-                || i.getFechaCostoCotizacion().isBefore(LocalDateTime.now().minusDays(DIAS_VIGENCIA_COSTO_INSUMO))))
-            faltantes.add("revisión reciente del costo de insumos");
         if (c.getOperaciones() == null || c.getOperaciones().isEmpty()) faltantes.add("operaciones");
+        // Una operación en 0 minutos no aplica a esta variante; basta con que otra aporte mano de obra.
         else if (c.getOperaciones().stream().anyMatch(o -> o.getCantidad() == null || o.getCantidad() <= 0
-                || nz(o.getTiempoTotal()) <= 0 || nz(o.getCostoMinutoOperacion()) <= 0 || nz(o.getImporteActividad()) <= 0))
+                || nz(o.getTiempoTotal()) < 0 || (nz(o.getTiempoTotal()) > 0 && nz(o.getImporteActividad()) <= 0))
+                || c.getOperaciones().stream().noneMatch(o -> nz(o.getImporteActividad()) > 0))
             faltantes.add("cantidades, tiempos o costos de operaciones");
         if (c.getConfiguracionCifId() == null || nz(c.getTasaCifMinuto()) <= 0 || nz(c.getCostoCif()) <= 0)
             faltantes.add("configuración CIF");

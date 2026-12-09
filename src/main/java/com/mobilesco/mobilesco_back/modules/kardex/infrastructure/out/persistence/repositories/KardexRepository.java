@@ -17,6 +17,16 @@ public interface KardexRepository extends JpaRepository<MovimientoInsumoModel, L
     Optional<MovimientoInsumoModel> findByCompraIdAndInsumoIdAndRecepcionIdAndConcepto(
             Long compraId, Long insumoId, String recepcionId, String concepto);
     
+    /** Entradas por compra (unidad de consumo) que alimentan el costo de cotizacion. */
+    @Query("""
+            SELECT m FROM MovimientoInsumoModel m
+            WHERE m.insumo.id = :insumoId
+              AND m.tipo = 'ENTRADA'
+              AND m.concepto = 'COMPRA'
+            ORDER BY m.fecha ASC, m.id ASC
+            """)
+    List<MovimientoInsumoModel> findEntradasCompra(@Param("insumoId") Long insumoId);
+
     // Historial de un insumo específico
     List<MovimientoInsumoModel> findByInsumoIdOrderByFechaDesc(Long insumoId);
 
