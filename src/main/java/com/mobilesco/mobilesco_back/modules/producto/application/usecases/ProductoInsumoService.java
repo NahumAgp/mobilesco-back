@@ -21,6 +21,8 @@ import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ProductoInsumoResponseDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.AplicacionInsumosNivelResponseDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.AplicacionVariantesResponseDTO;
+import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.PegarEstructuraResponseDTO;
+import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.PegarInsumosDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.AplicarInsumosVariantesDTO;
 import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.ResourceNotFoundException;
 import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.ValidationException;
@@ -361,6 +363,80 @@ public class ProductoInsumoService {
                 .renglonesAgregados(agregados)
                 .renglonesOmitidos(omitidos)
                 .productosSku(destinos.stream().map(ProductoModel::getSku).sorted().toList())
+                .build();
+    }
+
+    /**
+     * Pega en un producto los insumos copiados de otra hoja de costos, sin importar el modelo.
+     * Actualiza los que ya tiene, agrega los que faltan y, si se pide reemplazar, quita los demas.
+     */
+    @Transactional
+    public PegarEstructuraResponseDTO pegarInsumos(Long productoId, PegarInsumosDTO dto) {
+        ProductoModel producto = productoRepository.findById(productoId)
+                .orElseThrow(() -> new ResourceNotFoundException("Producto no encontrado"));
+        if (dto == null || dto.getInsumos() == null || dto.getInsumos().isEmpty()) {
+            throw new ValidationException("No hay insumos para pegar");
+        }
+        Map<Long, ProductoInsumoCreateDTO> copiados = new LinkedHashMap<>();
+        for (ProductoInsumoCreateDTO item : dto.getInsumos()) {
+            if (item == null || item.getInsumoId() == null) {
+                throw new ValidationException("El insumo es obligatorio");
+            }
+            if (item.getCantidad() == null || item.getCantidad() <= 0) {
+                throw new ValidationException("La cantidad debe ser mayor a 0");
+            }
+            if (copiados.putIfAbsent(item.getInsumoId(), item) != null) {
+                throw new ValidationException("No se puede repetir el mismo insumo");
+            }
+        }
+
+        Map<Long, ProductoInsumoModel> actuales = new HashMap<>();
+        List<ProductoInsumoModel> sobrantes = new ArrayList<>();
+        for (ProductoInsumoModel item : productoInsumoRepository.findByProductoId(productoId)) {
+            Long insumoId = item.getInsumo().getId();
+            if (copiados.containsKey(insumoId) && !actuales.containsKey(insumoId)) {
+                actuales.put(insumoId, item);
+            } else {
+                sobrantes.add(item);
+            }
+        }
+
+        int actualizados = 0;
+        int agregados = 0;
+        List<ProductoInsumoModel> guardar = new ArrayList<>();
+        for (Map.Entry<Long, ProductoInsumoCreateDTO> entry : copiados.entrySet()) {
+            ProductoInsumoModel renglon = actuales.get(entry.getKey());
+            if (renglon == null) {
+                InsumoModel insumo = insumoRepository.findById(entry.getKey())
+                        .orElseThrow(() -> new ResourceNotFoundException("Insumo no encontrado: " + entry.getKey()));
+                renglon = ProductoInsumoModel.builder()
+                        .producto(producto)
+                        .insumo(insumo)
+                        .observaciones(entry.getValue().getObservaciones())
+                        .build();
+                agregados++;
+            } else {
+                actualizados++;
+            }
+            renglon.setCantidad(entry.getValue().getCantidad());
+            Double desperdicio = entry.getValue().getDesperdicioPorcentaje();
+            renglon.setDesperdicioPorcentaje(desperdicio == null ? 0.0 : desperdicio);
+            guardar.add(renglon);
+        }
+
+        int quitados = 0;
+        if (dto.isReemplazar() && !sobrantes.isEmpty()) {
+            productoInsumoRepository.deleteAll(sobrantes);
+            quitados = sobrantes.size();
+        }
+        productoInsumoRepository.saveAll(guardar);
+        log.info("Insumos pegados en producto {}: {} actualizados, {} agregados, {} quitados",
+                productoId, actualizados, agregados, quitados);
+
+        return PegarEstructuraResponseDTO.builder()
+                .renglonesActualizados(actualizados)
+                .renglonesAgregados(agregados)
+                .renglonesQuitados(quitados)
                 .build();
     }
 

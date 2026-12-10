@@ -28,6 +28,9 @@ import com.mobilesco.mobilesco_back.modules.producto.domain.models.ProductoOpera
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.AplicacionVariantesResponseDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.AplicarInsumosVariantesDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.AplicarOperacionesVariantesDTO;
+import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.PegarEstructuraResponseDTO;
+import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.PegarInsumosDTO;
+import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.PegarOperacionesDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ProductoOperacionCreateDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ProductoOperacionResponseDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ProductoInsumoCreateDTO;
@@ -109,6 +112,13 @@ public class ProductoBomController {
         return ResponseEntity.ok(productoInsumoService.aplicarAVariantes(productoId, dto));
     }
 
+    @PutMapping("/insumos/pegar")
+    public ResponseEntity<PegarEstructuraResponseDTO> pegarInsumos(
+            @PathVariable Long productoId,
+            @Valid @RequestBody PegarInsumosDTO dto) {
+        return ResponseEntity.ok(productoInsumoService.pegarInsumos(productoId, dto));
+    }
+
     @DeleteMapping("/insumos/{insumoId}")
     public ResponseEntity<Void> eliminarInsumo(
             @PathVariable Long productoId,
@@ -168,6 +178,13 @@ public class ProductoBomController {
             @PathVariable Long productoId,
             @Valid @RequestBody AplicarOperacionesVariantesDTO dto) {
         return ResponseEntity.ok(productoOperacionService.aplicarAVariantes(productoId, dto));
+    }
+
+    @PutMapping("/operaciones/pegar")
+    public ResponseEntity<PegarEstructuraResponseDTO> pegarOperaciones(
+            @PathVariable Long productoId,
+            @Valid @RequestBody PegarOperacionesDTO dto) {
+        return ResponseEntity.ok(productoOperacionService.pegarOperaciones(productoId, dto));
     }
 
     @PutMapping("/operaciones/reordenar")

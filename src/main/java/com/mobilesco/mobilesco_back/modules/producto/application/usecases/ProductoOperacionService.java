@@ -17,6 +17,8 @@ import com.mobilesco.mobilesco_back.dto.common.PageResponseDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.AplicacionOperacionesNivelResponseDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.AplicacionVariantesResponseDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.AplicarOperacionesVariantesDTO;
+import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.PegarEstructuraResponseDTO;
+import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.PegarOperacionesDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ProductoOperacionCreateDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ProductoOperacionResponseDTO;
 import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.ResourceNotFoundException;
@@ -347,6 +349,97 @@ public class ProductoOperacionService {
                 .renglonesAgregados(agregadas)
                 .renglonesOmitidos(omitidas)
                 .productosSku(destinos.stream().map(ProductoModel::getSku).sorted().toList())
+                .build();
+    }
+
+    /**
+     * Pega en un producto las operaciones copiadas de otra hoja de costos, sin importar el modelo.
+     * Las pegadas quedan primero en el orden copiado; las que el producto ya tenia y no venian
+     * se conservan despues (o se quitan si se pide reemplazar).
+     */
+    @Transactional
+    public PegarEstructuraResponseDTO pegarOperaciones(Long productoId, PegarOperacionesDTO dto) {
+        Long productoIdValidado = validarProductoId(productoId);
+        ProductoModel producto = productoRepository.findById(productoIdValidado)
+                .orElseThrow(() -> new ResourceNotFoundException("Producto no encontrado"));
+        if (dto == null || dto.getOperaciones() == null || dto.getOperaciones().isEmpty()) {
+            throw new ValidationException("No hay operaciones para pegar");
+        }
+        Map<Long, ProductoOperacionCreateDTO> copiadas = new LinkedHashMap<>();
+        for (ProductoOperacionCreateDTO item : dto.getOperaciones()) {
+            if (item == null || item.getOperacionId() == null) {
+                throw new ValidationException("El ID de la operación es requerido");
+            }
+            if (item.getCantidad() == null || item.getCantidad() < 1) {
+                throw new ValidationException("La cantidad mínima es 1");
+            }
+            if (copiadas.putIfAbsent(item.getOperacionId(), item) != null) {
+                throw new ValidationException("No se puede repetir la misma operación");
+            }
+        }
+
+        Map<Long, ProductoOperacionModel> actuales = new HashMap<>();
+        List<ProductoOperacionModel> sobrantes = new ArrayList<>();
+        for (ProductoOperacionModel item : productoOperacionRepository.findByProductoIdOrderByOrdenAsc(productoIdValidado)) {
+            Long operacionId = item.getOperacion().getId();
+            if (copiadas.containsKey(operacionId) && !actuales.containsKey(operacionId)) {
+                actuales.put(operacionId, item);
+            } else {
+                sobrantes.add(item);
+            }
+        }
+
+        int actualizadas = 0;
+        int agregadas = 0;
+        int orden = 1;
+        List<ProductoOperacionModel> guardar = new ArrayList<>();
+        for (Map.Entry<Long, ProductoOperacionCreateDTO> entry : copiadas.entrySet()) {
+            ProductoOperacionModel renglon = actuales.get(entry.getKey());
+            ProductoOperacionCreateDTO valores = entry.getValue();
+            if (renglon == null) {
+                OperacionModel operacion = operacionRepository.findById(entry.getKey())
+                        .orElseThrow(() -> new ResourceNotFoundException(
+                                "Operación no encontrada con ID: " + entry.getKey()));
+                renglon = ProductoOperacionModel.builder()
+                        .producto(producto)
+                        .operacion(operacion)
+                        .observaciones(valores.getObservaciones())
+                        .instruccionesTecnicas(valores.getInstruccionesTecnicas())
+                        .indicacionesCorte(valores.getIndicacionesCorte())
+                        .indicacionesDoblez(valores.getIndicacionesDoblez())
+                        .criteriosCalidad(valores.getCriteriosCalidad())
+                        .activo(true)
+                        .build();
+                agregadas++;
+            } else {
+                actualizadas++;
+            }
+            renglon.setCantidad(valores.getCantidad());
+            renglon.setOrden(orden++);
+            renglon.calcularTotales();
+            guardar.add(renglon);
+        }
+
+        int quitadas = 0;
+        if (dto.isReemplazar()) {
+            if (!sobrantes.isEmpty()) {
+                productoOperacionRepository.deleteAll(sobrantes);
+                quitadas = sobrantes.size();
+            }
+        } else {
+            for (ProductoOperacionModel resto : sobrantes) {
+                resto.setOrden(orden++);
+                guardar.add(resto);
+            }
+        }
+        productoOperacionRepository.saveAll(guardar);
+        log.info("Operaciones pegadas en producto {}: {} actualizadas, {} agregadas, {} quitadas",
+                productoIdValidado, actualizadas, agregadas, quitadas);
+
+        return PegarEstructuraResponseDTO.builder()
+                .renglonesActualizados(actualizadas)
+                .renglonesAgregados(agregadas)
+                .renglonesQuitados(quitadas)
                 .build();
     }
 
