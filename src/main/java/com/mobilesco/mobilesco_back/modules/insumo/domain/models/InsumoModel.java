@@ -74,7 +74,8 @@ public class InsumoModel {
     @Column(name = "fecha_costo_cotizacion")
     private LocalDateTime fechaCostoCotizacion;
 
-    /** COMPRAS cuando sale del kardex; INICIAL cuando conserva el costo capturado antes de su primera compra. */
+    /** COMPRAS cuando sale del kardex; INICIAL cuando conserva el costo capturado antes de su primera compra;
+     *  MANUAL cuando se capturo como precio de la ultima compra hasta que se reciba una compra real. */
     @Column(name = "origen_costo_cotizacion", length = 20)
     private String origenCostoCotizacion;
 
@@ -145,14 +146,31 @@ public class InsumoModel {
         return masAntigua;
     }
 
-    /** El costo de cotizacion no se captura: lo fija la regla de {@link CostoCotizacionCalculo}. */
+    /** Lo fija la regla de {@link CostoCotizacionCalculo}, salvo que un costo manual sea mas reciente que la ultima compra. */
     public void aplicarCostoCalculado(CostoCotizacionCalculo.Resultado resultado) {
         if (conjunto || resultado == null) return;
+        if (CostoCotizacionCalculo.ORIGEN_MANUAL.equals(origenCostoCotizacion)
+                && fechaCostoCotizacion != null
+                && (resultado.fechaUltimaCompra() == null || !resultado.fechaUltimaCompra().isAfter(fechaCostoCotizacion))) {
+            return;
+        }
         costoCotizacion = resultado.costo();
         costoPromedioCompras = resultado.promedio();
         costoUltimaCompra = resultado.ultimoCosto();
         fechaCostoCotizacion = resultado.fechaUltimaCompra();
         origenCostoCotizacion = CostoCotizacionCalculo.ORIGEN_COMPRAS;
+    }
+
+    /** Precio capturado como ultima compra: se cotiza con el hasta que se reciba una compra posterior. */
+    public void aplicarCostoManual(double costo, LocalDateTime ahora) {
+        if (conjunto) throw new com.mobilesco.mobilesco_back.modules.shared.application.exceptions.ValidationException(
+                "El costo de un conjunto se calcula desde su despiece");
+        if (!Double.isFinite(costo) || costo <= 0) throw new com.mobilesco.mobilesco_back.modules.shared.application.exceptions.ValidationException(
+                "El costo debe ser mayor a 0");
+        costoCotizacion = costo;
+        costoUltimaCompra = costo;
+        fechaCostoCotizacion = ahora;
+        origenCostoCotizacion = CostoCotizacionCalculo.ORIGEN_MANUAL;
     }
 
     public void exigirInsumoDirecto() {

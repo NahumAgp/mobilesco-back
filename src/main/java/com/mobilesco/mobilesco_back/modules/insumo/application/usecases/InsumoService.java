@@ -680,6 +680,16 @@ public InsumoResponseDTO crear(InsumoCreateDTO dto) {
         return insumo.getCostoCotizacion() == null ? null : insumo.getOrigenCostoCotizacion();
     }
 
+    /** Fija el precio de la ultima compra a mano; la siguiente compra recibida lo reemplaza. */
+    @Transactional
+    public InsumoCostoResponseDTO actualizarCostoCotizacion(Long id, Double costo) {
+        InsumoModel insumo = insumoRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Insumo no encontrado con id: " + id));
+        if (costo == null) throw new ValidationException("El costo es obligatorio");
+        insumo.aplicarCostoManual(costo, LocalDateTime.now());
+        return mapToCostoResponseDTO(insumoRepository.save(insumo));
+    }
+
     private InsumoCostoResponseDTO mapToCostoResponseDTO(InsumoModel insumo) {
         return mapToCostoResponseDTO(insumo, null);
     }

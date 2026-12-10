@@ -17,6 +17,8 @@ public final class CostoCotizacionCalculo {
     public static final int MESES_PROMEDIO = 12;
     public static final String ORIGEN_COMPRAS = "COMPRAS";
     public static final String ORIGEN_INICIAL = "INICIAL";
+    /** Capturado a mano como precio de la ultima compra; lo reemplaza la siguiente compra recibida. */
+    public static final String ORIGEN_MANUAL = "MANUAL";
 
     private CostoCotizacionCalculo() {
     }

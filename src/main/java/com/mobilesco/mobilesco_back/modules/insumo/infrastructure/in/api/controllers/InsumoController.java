@@ -22,6 +22,7 @@ import org.springframework.util.StringUtils;
 import com.mobilesco.mobilesco_back.config.ApiPaths;
 import com.mobilesco.mobilesco_back.dto.common.PageResponseDTO;
 import com.mobilesco.mobilesco_back.modules.insumo.domain.enums.TipoInsumo;
+import com.mobilesco.mobilesco_back.modules.insumo.infrastructure.in.api.dtos.InsumoCostoCotizacionUpdateDTO;
 import com.mobilesco.mobilesco_back.modules.insumo.infrastructure.in.api.dtos.InsumoCostoResponseDTO;
 import com.mobilesco.mobilesco_back.modules.insumo.infrastructure.in.api.dtos.InsumoCreateDTO;
 import com.mobilesco.mobilesco_back.modules.insumo.infrastructure.in.api.dtos.InsumoEstadoUpdateDTO;
@@ -106,6 +107,15 @@ public class InsumoController {
             @RequestParam(required = false) String busqueda,
             @RequestParam(required = false, defaultValue = "asc") String direction) {
         return ResponseEntity.ok(insumoService.listarCostosPaginado(page, size, sortBy, direction, busqueda));
+    }
+
+    @Operation(summary = "Capturar el costo de la ultima compra para cotizar")
+    @PatchMapping("/{id}/costo-cotizacion")
+    @PreAuthorize(PERMISO_GESTION_COSTOS_INSUMOS)
+    public ResponseEntity<InsumoCostoResponseDTO> actualizarCostoCotizacion(
+            @PathVariable Long id,
+            @Valid @RequestBody InsumoCostoCotizacionUpdateDTO dto) {
+        return ResponseEntity.ok(insumoService.actualizarCostoCotizacion(id, dto.getCostoCotizacion()));
     }
 
     @Operation(summary = "Actualizar estado del insumo")
