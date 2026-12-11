@@ -11,6 +11,8 @@ import java.io.IOException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -58,7 +60,6 @@ import com.mobilesco.mobilesco_back.modules.insumo.domain.models.InsumoModel;
 import com.mobilesco.mobilesco_back.modules.insumo.infrastructure.out.persistence.repositories.InsumoRepository;
 import com.mobilesco.mobilesco_back.modules.operacion.domain.models.OperacionModel;
 import com.mobilesco.mobilesco_back.modules.operacion.infrastructure.out.persistence.repositories.OperacionRepository;
-import com.mobilesco.mobilesco_back.modules.categoria.domain.models.CategoriaModel;
 import com.mobilesco.mobilesco_back.modules.categoria.infrastructure.out.persistence.repositories.CategoriaRepository;
 import com.mobilesco.mobilesco_back.modules.nivel.domain.models.NivelInsumoModel;
 import com.mobilesco.mobilesco_back.modules.nivel.domain.models.NivelModel;
@@ -73,6 +74,7 @@ import com.mobilesco.mobilesco_back.modules.producto.infrastructure.out.persiste
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.out.persistence.repositories.ProductoOperacionRepository;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.out.persistence.repositories.ProductoRepository;
 import com.mobilesco.mobilesco_back.modules.producto.application.usecases.ProductoPlantillaModeloService;
+import com.mobilesco.mobilesco_back.modules.producto.application.usecases.ProductoService;
 import com.mobilesco.mobilesco_back.modules.imagen.application.usecases.AlmacenamientoImagenesService;
 
 @Service
@@ -588,10 +590,10 @@ public class ModeloService {
         ModeloModel modelo = modeloRepository.findById(modeloId)
                 .orElseThrow(() -> new NotFoundException("Modelo no encontrado con ID: " + modeloId));
         NivelModel nivel = nivelRepository.findById(nivelId)
-                .orElseThrow(() -> new NotFoundException("Categoria del modelo no encontrada con ID: " + nivelId));
+                .orElseThrow(() -> new NotFoundException("Nivel/tamaño del modelo no encontrado con ID: " + nivelId));
 
         if (nivel.getModelo() == null || !Objects.equals(nivel.getModelo().getId(), modelo.getId())) {
-            throw new BadRequestException("La categoria seleccionada no pertenece al modelo");
+            throw new BadRequestException("El nivel/tamaño seleccionado no pertenece al modelo");
         }
         validarMaterialPlantilla(modelo, nivel, materialId);
 
@@ -729,10 +731,10 @@ public class ModeloService {
         ModeloModel modelo = modeloRepository.findById(modeloId)
                 .orElseThrow(() -> new NotFoundException("Modelo no encontrado con ID: " + modeloId));
         NivelModel nivel = nivelRepository.findById(nivelId)
-                .orElseThrow(() -> new NotFoundException("Categoria del modelo no encontrada con ID: " + nivelId));
+                .orElseThrow(() -> new NotFoundException("Nivel/tamaño del modelo no encontrado con ID: " + nivelId));
 
         if (nivel.getModelo() == null || !Objects.equals(nivel.getModelo().getId(), modelo.getId())) {
-            throw new BadRequestException("La categoria seleccionada no pertenece al modelo");
+            throw new BadRequestException("El nivel/tamaño seleccionado no pertenece al modelo");
         }
 
         List<NivelOperacionModel> operacionesActuales = nivelOperacionRepository.findByNivelIdOrderByOrdenAsc(nivelId);
@@ -876,10 +878,10 @@ public class ModeloService {
         ModeloModel modelo = modeloRepository.findById(modeloId)
                 .orElseThrow(() -> new NotFoundException("Modelo no encontrado con ID: " + modeloId));
         NivelModel nivel = nivelRepository.findById(nivelId)
-                .orElseThrow(() -> new NotFoundException("Categoria del modelo no encontrada con ID: " + nivelId));
+                .orElseThrow(() -> new NotFoundException("Nivel/tamaño del modelo no encontrado con ID: " + nivelId));
 
         if (nivel.getModelo() == null || !Objects.equals(nivel.getModelo().getId(), modelo.getId())) {
-            throw new BadRequestException("La categoria seleccionada no pertenece al modelo");
+            throw new BadRequestException("El nivel/tamaño seleccionado no pertenece al modelo");
         }
         validarMaterialPlantilla(modelo, nivel, materialId);
         validarMedidaNoNegativa(nivel, medidas != null ? medidas.getAncho() : null, "ancho");
@@ -916,7 +918,7 @@ public class ModeloService {
 
     private void validarMedidaNoNegativa(NivelModel nivel, Double valor, String campo) {
         if (valor != null && valor < 0) {
-            throw new BadRequestException("El " + campo + " debe ser mayor o igual a cero en la categoria " + nivel.getNombre());
+            throw new BadRequestException("El " + campo + " debe ser mayor o igual a cero en el nivel/tamaño " + nivel.getNombre());
         }
     }
 
@@ -1110,10 +1112,10 @@ public class ModeloService {
             validarMaterialPlantilla(modelo, nivel, item.getMaterialId());
             PlantillaInsumoKey key = new PlantillaInsumoKey(item.getMaterialId(), item.getId());
             if (plantilla.containsKey(key)) {
-                throw new BadRequestException("No se pueden repetir insumos en la misma seccion de la categoria " + nivel.getNombre());
+                throw new BadRequestException("No se pueden repetir insumos en la misma seccion del nivel/tamaño " + nivel.getNombre());
             }
             if (item.getCantidad() == null || item.getCantidad() <= 0) {
-                throw new BadRequestException("La cantidad del insumo debe ser mayor a cero en la categoria " + nivel.getNombre());
+                throw new BadRequestException("La cantidad del insumo debe ser mayor a cero en el nivel/tamaño " + nivel.getNombre());
             }
             // El costo de cotizacion del insumo se calcula con sus compras; la plantilla ya no guarda costos propios.
             item.setCostoUnitarioInicial(null);
@@ -1130,7 +1132,7 @@ public class ModeloService {
         boolean asociado = modelo.getMateriales().stream()
                 .anyMatch(material -> Objects.equals(material.getId(), materialId));
         if (!asociado) {
-            throw new BadRequestException("El material seleccionado en la categoria " + nivel.getNombre() + " no pertenece al modelo");
+            throw new BadRequestException("El material seleccionado en el nivel/tamaño " + nivel.getNombre() + " no pertenece al modelo");
         }
     }
 
@@ -1149,56 +1151,95 @@ public class ModeloService {
         return efectiva;
     }
 
+    /**
+     * Niveles/tamaños propios del modelo (ya no salen de un catálogo global). El orden de la lista
+     * define el número: el primero es 01, el segundo 02... Si un nivel cambia de número, se regeneran
+     * los SKU de sus productos; los documentos emitidos conservan su SKU guardado.
+     */
     private void sincronizarCategorias(ModeloModel modelo, List<ModeloCategoriaDTO> categorias) {
         if (categorias == null || categorias.isEmpty()) {
-            throw new BadRequestException("El modelo debe tener al menos una categoria");
+            throw new BadRequestException("El modelo debe tener al menos un nivel o tamaño");
+        }
+        if (categorias.size() > 99) {
+            throw new BadRequestException("Un modelo admite hasta 99 niveles o tamaños");
         }
 
         List<NivelModel> existentes = nivelRepository.findByModeloIdOrderByCodigoAsc(modelo.getId());
+        Map<Long, String> codigoAnterior = new HashMap<>();
+        existentes.forEach(item -> codigoAnterior.put(item.getId(), item.getCodigo()));
+        Set<String> nombres = new HashSet<>();
         Set<Long> idsConservados = new HashSet<>();
-        Set<Long> categoriasConservadas = new HashSet<>();
-        Set<String> codigosUsados = existentes.stream()
-                .map(NivelModel::getCodigo)
-                .map(codigo -> codigo == null ? "" : codigo.trim())
-                .filter(codigo -> !codigo.isBlank())
-                .collect(Collectors.toCollection(LinkedHashSet::new));
+        List<NivelModel> ordenados = new ArrayList<>();
 
         for (ModeloCategoriaDTO categoria : categorias) {
-            NivelModel nivel = null;
-            if (categoria.getId() != null) {
-                nivel = existentes.stream()
-                        .filter(item -> item.getId().equals(categoria.getId()))
-                        .findFirst()
-                        .orElse(null);
+            String nombre = categoria.getNombre() == null ? "" : categoria.getNombre().trim();
+            NivelModel nivel = categoria.getId() == null ? null : existentes.stream()
+                    .filter(item -> item.getId().equals(categoria.getId())).findFirst().orElse(null);
+            if (nombre.isBlank() && nivel != null) nombre = nivel.getNombre();
+            if (nombre == null || nombre.isBlank()) {
+                throw new BadRequestException("Escribe el nombre de cada nivel o tamaño");
             }
-
-            CategoriaModel catalogo = resolverCategoriaGlobal(categoria, nivel);
-            if (catalogo == null) {
-                throw new BadRequestException("No se pudo resolver la categoria seleccionada");
+            if (!nombres.add(nombre.toLowerCase(Locale.ROOT))) {
+                throw new BadRequestException("No se pueden repetir niveles o tamaños en el mismo modelo: " + nombre);
             }
-            if (!categoriasConservadas.add(catalogo.getId())) {
-                throw new BadRequestException("No se pueden repetir categorias dentro del mismo modelo: " + catalogo.getNombre());
-            }
-
             if (nivel == null) {
                 nivel = new NivelModel();
                 nivel.setModelo(modelo);
-                nivel.setCodigo(generarSiguienteCodigo(codigosUsados));
-                codigosUsados.add(nivel.getCodigo());
             } else {
                 idsConservados.add(nivel.getId());
             }
-
-            nivel.setCategoria(catalogo);
-            nivel.setNombre(catalogo.getNombre());
-            nivel.setDescripcion(catalogo.getDescripcion());
-            nivel.setActivo(catalogo.getActivo() == null || Boolean.TRUE.equals(catalogo.getActivo()));
+            nivel.setNombre(nombre);
+            if (categoria.getDescripcion() != null) nivel.setDescripcion(categoria.getDescripcion());
+            if (categoria.getActivo() != null) nivel.setActivo(categoria.getActivo());
+            else if (nivel.getActivo() == null) nivel.setActivo(true);
             if (categoria.getCostoInicialPendiente() != null) {
                 nivel.setCostoInicialPendiente(categoria.getCostoInicialPendiente());
             }
             nivel.setCostoInicialGrupos(escribirMarcasCostoInicial(categoria.getCostoInicialGrupos()));
+            ordenados.add(nivel);
+        }
 
+        for (NivelModel existente : existentes) {
+            if (idsConservados.contains(existente.getId())) continue;
+            if (productoRepository.existsByNivelId(existente.getId())) {
+                throw new BadRequestException(
+                        "No se puede eliminar el nivel o tamaño " + existente.getNombre() + " porque tiene productos asociados");
+            }
+            nivelInsumoRepository.deleteByNivelId(existente.getId());
+            nivelOperacionRepository.deleteByNivelId(existente.getId());
+            nivelRepository.delete(existente);
+        }
+        nivelRepository.flush();
+
+        // Dos pasos para no chocar con el índice único (modelo, código) al intercambiar números.
+        List<String> codigos = new ArrayList<>();
+        for (int i = 0; i < ordenados.size(); i++) codigos.add(String.format(Locale.ROOT, "%02d", i + 1));
+        boolean hayTemporales = false;
+        for (int i = 0; i < ordenados.size(); i++) {
+            NivelModel nivel = ordenados.get(i);
+            if (nivel.getId() != null && !codigos.get(i).equals(nivel.getCodigo())) {
+                nivel.setCodigo("T" + (i + 1));
+                nivelRepository.save(nivel);
+                hayTemporales = true;
+            }
+        }
+        if (hayTemporales) nivelRepository.flush();
+
+        List<NivelModel> renumerados = new ArrayList<>();
+        for (int i = 0; i < ordenados.size(); i++) {
+            NivelModel nivel = ordenados.get(i);
+            nivel.setCodigo(codigos.get(i));
             NivelModel guardado = nivelRepository.save(nivel);
+            ordenados.set(i, guardado);
+            String anterior = codigoAnterior.get(guardado.getId());
+            if (anterior != null && !anterior.equals(guardado.getCodigo())) renumerados.add(guardado);
+        }
+        nivelRepository.flush();
+        regenerarSkuNiveles(modelo, renumerados);
+
+        for (int i = 0; i < ordenados.size(); i++) {
+            NivelModel guardado = ordenados.get(i);
+            ModeloCategoriaDTO categoria = categorias.get(i);
             Map<PlantillaInsumoKey, ModeloInsumoDTO> plantilla = normalizarPlantillaInsumos(modelo, guardado, categoria.getInsumos());
             sincronizarInsumosCategoria(guardado, List.copyOf(plantilla.values()));
             sincronizarOperacionesCategoria(guardado, categoria.getOperaciones());
@@ -1206,21 +1247,28 @@ public class ModeloService {
                 sincronizarInsumosHeredadosEnVariantes(modelo, guardado, null, plantilla);
             }
             sincronizarMarcasCostoInicialVariantes(modelo, guardado, plantilla, categoria.getOperaciones());
-            idsConservados.add(guardado.getId());
         }
+    }
 
-        for (NivelModel existente : existentes) {
-            if (idsConservados.contains(existente.getId())) {
-                continue;
-            }
-            if (productoRepository.existsByNivelId(existente.getId())) {
-                throw new BadRequestException(
-                        "No se puede eliminar la categoria " + existente.getNombre() + " porque tiene productos asociados");
-            }
-            nivelInsumoRepository.deleteByNivelId(existente.getId());
-            nivelOperacionRepository.deleteByNivelId(existente.getId());
-            nivelRepository.delete(existente);
+    private void regenerarSkuNiveles(ModeloModel modelo, List<NivelModel> niveles) {
+        if (niveles.isEmpty()) return;
+        List<ProductoModel> productos = new ArrayList<>();
+        for (NivelModel nivel : niveles) productos.addAll(productoRepository.findByModeloIdAndNivelId(modelo.getId(), nivel.getId()));
+        if (productos.isEmpty()) return;
+
+        Map<Long, String> nuevos = new HashMap<>();
+        Set<Long> ids = productos.stream().map(ProductoModel::getId).collect(Collectors.toSet());
+        for (ProductoModel producto : productos) {
+            String sku = ProductoService.formatoSku(modelo, producto.getNivel(), producto.getMaterial(), producto.getColor());
+            productoRepository.findBySkuIgnoreCase(sku)
+                    .filter(otro -> !ids.contains(otro.getId()))
+                    .ifPresent(otro -> { throw new BadRequestException("El SKU " + sku + " ya lo usa otro producto; no se puede reordenar"); });
+            nuevos.put(producto.getId(), sku);
         }
+        for (ProductoModel producto : productos) producto.setSku("TMP-" + producto.getId());
+        productoRepository.saveAllAndFlush(productos);
+        for (ProductoModel producto : productos) producto.setSku(nuevos.get(producto.getId()));
+        productoRepository.saveAllAndFlush(productos);
     }
 
     private Map<String, Map<String, Boolean>> leerMarcasCostoInicial(String valor) {
@@ -1283,10 +1331,10 @@ public class ModeloService {
             validarMaterialPlantilla(nivel.getModelo(), nivel, item.getMaterialId());
             PlantillaInsumoKey key = new PlantillaInsumoKey(item.getMaterialId(), item.getId());
             if (!idsUnicos.add(key)) {
-                throw new BadRequestException("No se pueden repetir insumos en la misma seccion de la categoria " + nivel.getNombre());
+                throw new BadRequestException("No se pueden repetir insumos en la misma seccion del nivel/tamaño " + nivel.getNombre());
             }
             if (item.getCantidad() == null || item.getCantidad() <= 0) {
-                throw new BadRequestException("La cantidad del insumo debe ser mayor a cero en la categoria " + nivel.getNombre());
+                throw new BadRequestException("La cantidad del insumo debe ser mayor a cero en el nivel/tamaño " + nivel.getNombre());
             }
             double desperdicio = validarDesperdicioInsumo(nivel, item.getDesperdicioPorcentaje());
             InsumoModel insumo = insumoRepository.findById(item.getId())
@@ -1322,19 +1370,19 @@ public class ModeloService {
                 continue;
             }
             if (!idsUnicos.add(item.getMaterialId() + ":" + item.getId())) {
-                throw new BadRequestException("No se pueden repetir operaciones en la categoria " + nivel.getNombre());
+                throw new BadRequestException("No se pueden repetir operaciones en el nivel/tamaño " + nivel.getNombre());
             }
             Integer cantidad = item.getCantidad() != null ? item.getCantidad() : 1;
             if (cantidad < 1) {
-                throw new BadRequestException("La cantidad de la operacion debe ser al menos 1 en la categoria " + nivel.getNombre());
+                throw new BadRequestException("La cantidad de la operacion debe ser al menos 1 en el nivel/tamaño " + nivel.getNombre());
             }
             if (item.getTiempoMinutosInicial() != null
                     && (!Double.isFinite(item.getTiempoMinutosInicial()) || item.getTiempoMinutosInicial() < 0)) {
-                throw new BadRequestException("Los minutos de plantilla deben ser mayores o iguales a cero en la categoria " + nivel.getNombre());
+                throw new BadRequestException("Los minutos de plantilla deben ser mayores o iguales a cero en el nivel/tamaño " + nivel.getNombre());
             }
             if (item.getCostoMinutoInicial() != null
                     && (!Double.isFinite(item.getCostoMinutoInicial()) || item.getCostoMinutoInicial() < 0)) {
-                throw new BadRequestException("El costo por minuto de plantilla debe ser mayor o igual a cero en la categoria " + nivel.getNombre());
+                throw new BadRequestException("El costo por minuto de plantilla debe ser mayor o igual a cero en el nivel/tamaño " + nivel.getNombre());
             }
             plantilla.add(ModeloOperacionDTO.builder()
                     .id(item.getId())
@@ -1353,7 +1401,7 @@ public class ModeloService {
     private double validarDesperdicioInsumo(NivelModel nivel, Double desperdicioPorcentaje) {
         double desperdicio = desperdicioPorcentaje != null ? desperdicioPorcentaje : 0.0;
         if (desperdicio < 0) {
-            throw new BadRequestException("El desperdicio del insumo debe ser mayor o igual a cero en la categoria " + nivel.getNombre());
+            throw new BadRequestException("El desperdicio del insumo debe ser mayor o igual a cero en el nivel/tamaño " + nivel.getNombre());
         }
         return desperdicio;
     }
@@ -1376,11 +1424,11 @@ public class ModeloService {
                 continue;
             }
             if (!idsUnicos.add(item.getMaterialId() + ":" + item.getId())) {
-                throw new BadRequestException("No se pueden repetir operaciones en la categoria " + nivel.getNombre());
+                throw new BadRequestException("No se pueden repetir operaciones en el nivel/tamaño " + nivel.getNombre());
             }
             Integer cantidad = item.getCantidad() != null ? item.getCantidad() : 1;
             if (cantidad < 1) {
-                throw new BadRequestException("La cantidad de la operacion debe ser al menos 1 en la categoria " + nivel.getNombre());
+                throw new BadRequestException("La cantidad de la operacion debe ser al menos 1 en el nivel/tamaño " + nivel.getNombre());
             }
             OperacionModel operacion = operacionRepository.findById(item.getId())
                     .orElseThrow(() -> new NotFoundException("Operacion no encontrada con ID: " + item.getId()));
@@ -1397,54 +1445,5 @@ public class ModeloService {
                     .build());
         }
         nivelOperacionRepository.saveAll(operaciones);
-    }
-
-    private CategoriaModel resolverCategoriaGlobal(ModeloCategoriaDTO categoria, NivelModel nivelExistente) {
-        if (categoria.getCategoriaId() != null) {
-            return categoriaRepository.findById(categoria.getCategoriaId())
-                    .orElseThrow(() -> new BadRequestException("No existe la categoria seleccionada"));
-        }
-
-        if (nivelExistente != null && nivelExistente.getCategoria() != null) {
-            return nivelExistente.getCategoria();
-        }
-
-        String nombre = categoria.getNombre() == null ? "" : categoria.getNombre().trim();
-        if (nombre.isBlank()) {
-            return null;
-        }
-
-        return categoriaRepository.findByNombreIgnoreCase(nombre)
-                .orElseGet(() -> {
-                    CategoriaModel nueva = new CategoriaModel();
-                    nueva.setNombre(nombre);
-                    nueva.setDescripcion(categoria.getDescripcion());
-                    nueva.setActivo(categoria.getActivo() == null || Boolean.TRUE.equals(categoria.getActivo()));
-                    return categoriaRepository.save(nueva);
-                });
-    }
-
-    private String generarSiguienteCodigo(Set<String> codigosUsados) {
-        int maximo = codigosUsados.stream()
-                .mapToInt(this::parseCodigoSecuencial)
-                .max()
-                .orElse(0);
-        String siguiente = String.format(Locale.ROOT, "%02d", maximo + 1);
-        while (codigosUsados.contains(siguiente)) {
-            maximo += 1;
-            siguiente = String.format(Locale.ROOT, "%02d", maximo + 1);
-        }
-        return siguiente;
-    }
-
-    private int parseCodigoSecuencial(String codigo) {
-        if (codigo == null || codigo.isBlank()) {
-            return 0;
-        }
-        try {
-            return Integer.parseInt(codigo.trim());
-        } catch (NumberFormatException ex) {
-            return 0;
-        }
     }
 }

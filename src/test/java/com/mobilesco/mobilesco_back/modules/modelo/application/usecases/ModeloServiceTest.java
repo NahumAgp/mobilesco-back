@@ -8,12 +8,16 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
+import com.mobilesco.mobilesco_back.modules.color.domain.models.ColorModel;
+import com.mobilesco.mobilesco_back.modules.linea.domain.models.LineaModel;
 
 import com.mobilesco.mobilesco_back.modules.categoria.domain.models.CategoriaModel;
 import com.mobilesco.mobilesco_back.modules.categoria.infrastructure.out.persistence.repositories.CategoriaRepository;
@@ -127,6 +131,66 @@ class ModeloServiceTest {
         assertEquals(20L, resultado.getFamiliaId());
         verify(modeloRepository).existsByFamiliaIdAndSubfamiliaIsNullAndNombreIgnoreCase(20L, "ISO");
         verify(modeloRepository, never()).findAll();
+    }
+
+    @Test
+    void reordenarNivelesIntercambiaSusNumerosYRegeneraElSku() {
+        LineaModel linea = new LineaModel();
+        linea.setCodigo("ESC");
+        FamiliaModel familia = familia(20L, "Sillas");
+        familia.setCodigo("0");
+        familia.setLinea(linea);
+        ModeloModel modelo = modeloPersistido(40L);
+        modelo.setCodigo("2");
+        modelo.setFamilia(familia);
+        NivelModel primaria = nivel(70L, modelo);
+        primaria.setCodigo("01");
+        NivelModel secundaria = nivel(71L, modelo);
+        secundaria.setNombre("Secundaria");
+        secundaria.setCodigo("02");
+        ProductoModel producto = producto(90L, modelo, primaria);
+        producto.setSku("ESC02-01-P-NA");
+        producto.setMaterial(material(7L, "P", "Polipropileno"));
+        ColorModel color = new ColorModel();
+        color.setCodigo("NA");
+        producto.setColor(color);
+
+        List<String> codigosGuardados = new ArrayList<>();
+        when(nivelRepository.findByModeloIdOrderByCodigoAsc(40L)).thenReturn(List.of(primaria, secundaria));
+        when(nivelRepository.save(any(NivelModel.class))).thenAnswer(invocation -> {
+            NivelModel guardado = invocation.getArgument(0);
+            codigosGuardados.add(guardado.getNombre() + "=" + guardado.getCodigo());
+            return guardado;
+        });
+        when(productoRepository.findByModeloIdAndNivelId(40L, 70L)).thenReturn(List.of(producto));
+        when(productoRepository.findBySkuIgnoreCase(any())).thenReturn(Optional.empty());
+
+        ModeloCategoriaDTO primero = new ModeloCategoriaDTO();
+        primero.setId(71L);
+        primero.setNombre("Secundaria");
+        ModeloCategoriaDTO segundo = new ModeloCategoriaDTO();
+        segundo.setId(70L);
+        segundo.setNombre("Primaria");
+        ReflectionTestUtils.invokeMethod(modeloService, "sincronizarCategorias", modelo, List.of(primero, segundo));
+
+        assertEquals("01", secundaria.getCodigo());
+        assertEquals("02", primaria.getCodigo());
+        // Primero pasan a un número temporal para no chocar con el índice único.
+        assertEquals(List.of("Secundaria=T1", "Primaria=T2", "Secundaria=01", "Primaria=02"), codigosGuardados);
+        assertEquals("ESC02-02-P-NA", producto.getSku());
+    }
+
+    @Test
+    void noPermiteNivelesConElMismoNombreEnUnModelo() {
+        ModeloModel modelo = modeloPersistido(40L);
+        when(nivelRepository.findByModeloIdOrderByCodigoAsc(40L)).thenReturn(List.of());
+        ModeloCategoriaDTO uno = new ModeloCategoriaDTO();
+        uno.setNombre("Chica");
+        ModeloCategoriaDTO dos = new ModeloCategoriaDTO();
+        dos.setNombre(" chica ");
+
+        assertThrows(BadRequestException.class,
+                () -> ReflectionTestUtils.invokeMethod(modeloService, "sincronizarCategorias", modelo, List.of(uno, dos)));
     }
 
     @Test

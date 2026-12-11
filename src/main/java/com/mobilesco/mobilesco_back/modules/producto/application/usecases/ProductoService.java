@@ -1017,6 +1017,11 @@ public class ProductoService {
     }
 
     private String generarSkuProducto(ModeloModel modelo, NivelModel nivel, MaterialModel material, ColorModel color) {
+        return formatoSku(modelo, nivel, material, color);
+    }
+
+    /** SKU = LÍNEA+FAMILIA+[SUBFAMILIA]+MODELO-NIVEL-MATERIAL-COLOR. También lo usa el reordenamiento de niveles. */
+    public static String formatoSku(ModeloModel modelo, NivelModel nivel, MaterialModel material, ColorModel color) {
         if (modelo.getFamilia() == null || modelo.getFamilia().getLinea() == null) {
             throw new ValidationException("El modelo debe tener familia y linea para generar el sku");
         }
@@ -1056,7 +1061,7 @@ public class ProductoService {
     private void validarNivelDelModelo(ModeloModel modelo, NivelModel nivel) {
         if (modelo == null || nivel == null || nivel.getModelo() == null
                 || !Objects.equals(modelo.getId(), nivel.getModelo().getId())) {
-            throw new ValidationException("La categoria seleccionada no pertenece al modelo");
+            throw new ValidationException("El nivel/tamaño seleccionado no pertenece al modelo");
         }
     }
 

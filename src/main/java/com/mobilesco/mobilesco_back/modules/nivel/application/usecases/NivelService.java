@@ -14,7 +14,6 @@ import org.springframework.transaction.annotation.Transactional;
 import com.mobilesco.mobilesco_back.dto.common.PageResponseDTO;
 import com.mobilesco.mobilesco_back.modules.modelo.domain.models.ModeloModel;
 import com.mobilesco.mobilesco_back.modules.modelo.infrastructure.out.persistence.repositories.ModeloRepository;
-import com.mobilesco.mobilesco_back.modules.categoria.domain.models.CategoriaModel;
 import com.mobilesco.mobilesco_back.modules.categoria.infrastructure.out.persistence.repositories.CategoriaRepository;
 import com.mobilesco.mobilesco_back.modules.nivel.domain.models.NivelModel;
 import com.mobilesco.mobilesco_back.modules.nivel.infrastructure.in.api.dtos.NivelCreateDTO;
@@ -48,20 +47,18 @@ public class NivelService {
     public synchronized NivelResponseDTO crear(NivelCreateDTO dto) {
         ModeloModel modelo = obtenerModelo(dto.getModeloId());
 
-        CategoriaModel categoria = dto.getCategoriaId() != null
-                ? obtenerCategoriaGlobal(dto.getCategoriaId())
-                : obtenerOCrearCategoria(dto.getNombre(), dto.getDescripcion(), true);
-        if (nivelRepository.existsByModeloIdAndCategoriaId(modelo.getId(), categoria.getId())) {
-            throw new BadRequestException("El modelo ya tiene una categoria asignada con el nombre: " + categoria.getNombre());
+        // Cada modelo tiene sus propios niveles/tamaños; el nombre solo debe ser único dentro del modelo.
+        String nombre = nombreValido(dto.getNombre());
+        if (nivelRepository.existsByModeloIdAndNombreIgnoreCase(modelo.getId(), nombre)) {
+            throw new BadRequestException("El modelo ya tiene un nivel o tamaño llamado: " + nombre);
         }
 
         NivelModel nivel = new NivelModel();
         nivel.setCodigo(generarSiguienteCodigo(modelo.getId()));
-        nivel.setNombre(categoria.getNombre());
-        nivel.setDescripcion(categoria.getDescripcion());
+        nivel.setNombre(nombre);
+        nivel.setDescripcion(dto.getDescripcion());
         nivel.setActivo(true);
         nivel.setModelo(modelo);
-        nivel.setCategoria(categoria);
 
         return mapToResponseDTO(nivelRepository.save(nivel));
     }
@@ -137,7 +134,7 @@ public class NivelService {
         NivelModel nivel = obtenerNivel(id);
         if (Boolean.TRUE.equals(nivel.getActivo())
                 && nivelRepository.countByModeloIdAndActivoTrue(nivel.getModelo().getId()) <= 1) {
-            throw new BadRequestException("El modelo debe conservar al menos una categoria activa");
+            throw new BadRequestException("El modelo debe conservar al menos un nivel/tamaño activo");
         }
         nivel.setActivo(false);
         return mapToResponseDTO(nivelRepository.save(nivel));
@@ -150,24 +147,19 @@ public class NivelService {
 
         if (dto.getCodigo() != null && !dto.getCodigo().equalsIgnoreCase(existente.getCodigo())) {
             if (nivelRepository.existsByModeloIdAndCodigoIgnoreCaseAndIdNot(modeloId, dto.getCodigo(), id)) {
-                throw new BadRequestException("Ya existe una categoria con el codigo: " + dto.getCodigo());
+                throw new BadRequestException("Ya existe un nivel/tamaño con el código: " + dto.getCodigo());
             }
             existente.setCodigo(dto.getCodigo().trim().toUpperCase(Locale.ROOT));
         }
 
         if (dto.getNombre() != null) {
-            CategoriaModel categoria = obtenerOCrearCategoria(
-                    dto.getNombre(),
-                    dto.getDescripcion() != null ? dto.getDescripcion() : existente.getDescripcion(),
-                    existente.getActivo());
-            if (nivelRepository.existsByModeloIdAndCategoriaId(modeloId, categoria.getId())
-                    && (existente.getCategoria() == null || !categoria.getId().equals(existente.getCategoria().getId()))) {
-                throw new BadRequestException("El modelo ya tiene una categoria asignada con el nombre: " + categoria.getNombre());
+            String nombre = nombreValido(dto.getNombre());
+            if (nivelRepository.existsByModeloIdAndNombreIgnoreCaseAndIdNot(modeloId, nombre, id)) {
+                throw new BadRequestException("El modelo ya tiene un nivel o tamaño llamado: " + nombre);
             }
-            existente.setCategoria(categoria);
-            existente.setNombre(categoria.getNombre());
-            existente.setDescripcion(categoria.getDescripcion());
-        } else if (dto.getDescripcion() != null) {
+            existente.setNombre(nombre);
+        }
+        if (dto.getDescripcion() != null) {
             existente.setDescripcion(dto.getDescripcion());
         }
 
@@ -175,7 +167,7 @@ public class NivelService {
             if (Boolean.FALSE.equals(dto.getActivo())
                     && Boolean.TRUE.equals(existente.getActivo())
                     && nivelRepository.countByModeloIdAndActivoTrue(modeloId) <= 1) {
-                throw new BadRequestException("El modelo debe conservar al menos una categoria activa");
+                throw new BadRequestException("El modelo debe conservar al menos un nivel/tamaño activo");
             }
             existente.setActivo(dto.getActivo());
         }
@@ -191,10 +183,10 @@ public class NivelService {
         NivelModel nivel = obtenerNivel(id);
 
         if (productoRepository.existsByNivelId(id)) {
-            throw new BadRequestException("No se puede eliminar la categoria porque tiene productos asociados");
+            throw new BadRequestException("No se puede eliminar el nivel/tamaño porque tiene productos asociados");
         }
         if (nivelRepository.countByModeloId(nivel.getModelo().getId()) <= 1) {
-            throw new BadRequestException("El modelo debe conservar al menos una categoria");
+            throw new BadRequestException("El modelo debe conservar al menos un nivel/tamaño");
         }
 
         nivelRepository.delete(nivel);
@@ -213,8 +205,8 @@ public class NivelService {
         };
 
         return ExcelReportBuilder.generate(
-                "Categorias",
-                "Reporte de categorias por modelo",
+                "Niveles-Tamaños",
+                "Reporte de niveles/tamaños por modelo",
                 headers,
                 filtrados.stream()
                         .map(nivel -> new Object[] {
@@ -239,10 +231,6 @@ public class NivelService {
                 .orElseThrow(() -> new NotFoundException("Nivel no encontrado con ID: " + id));
     }
 
-    private CategoriaModel obtenerCategoriaGlobal(Long categoriaId) {
-        return categoriaRepository.findById(categoriaId)
-                .orElseThrow(() -> new NotFoundException("Categoria no encontrada con ID: " + categoriaId));
-    }
 
     private NivelResponseDTO mapToResponseDTO(NivelModel nivel) {
         NivelResponseDTO dto = new NivelResponseDTO();
@@ -268,20 +256,12 @@ public class NivelService {
         return niveles.stream().map(this::mapToResponseDTO).collect(Collectors.toList());
     }
 
-    private CategoriaModel obtenerOCrearCategoria(String nombre, String descripcion, Boolean activo) {
-        String nombreLimpio = nombre == null ? "" : nombre.trim();
-        if (nombreLimpio.isBlank()) {
-            throw new BadRequestException("La categoria es obligatoria");
+    private String nombreValido(String nombre) {
+        String limpio = nombre == null ? "" : nombre.trim();
+        if (limpio.isBlank()) {
+            throw new BadRequestException("El nombre del nivel o tamaño es obligatorio");
         }
-
-        return categoriaRepository.findByNombreIgnoreCase(nombreLimpio)
-                .orElseGet(() -> {
-                    CategoriaModel categoria = new CategoriaModel();
-                    categoria.setNombre(nombreLimpio);
-                    categoria.setDescripcion(descripcion);
-                    categoria.setActivo(activo == null ? true : activo);
-                    return categoriaRepository.save(categoria);
-                });
+        return limpio;
     }
 
     private String generarSiguienteCodigo(Long modeloId) {
