@@ -9,6 +9,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import com.mobilesco.mobilesco_back.config.ApiPaths;
 import com.mobilesco.mobilesco_back.dto.common.PageResponseDTO;
+import com.mobilesco.mobilesco_back.modules.pedidoventa.application.usecases.FolioHojaVentaService;
 import com.mobilesco.mobilesco_back.modules.pedidoventa.application.usecases.PedidoVentaService;
 import com.mobilesco.mobilesco_back.modules.pedidoventa.application.usecases.VentaService;
 import com.mobilesco.mobilesco_back.modules.pedidoventa.domain.models.*;
@@ -24,6 +25,7 @@ import lombok.RequiredArgsConstructor;
 public class PedidoVentaController {
     private final PedidoVentaService service;
     private final VentaService ventaService;
+    private final FolioHojaVentaService folioHojaService;
 
     @GetMapping
     public PageResponseDTO<PedidoVentaResponseDTO> listar(@RequestParam(required = false) EstadoPedidoVenta estado,
@@ -47,6 +49,15 @@ public class PedidoVentaController {
     @PreAuthorize("hasAuthority('VIEW_SALES_ORDERS') and hasAuthority('ACTION_SALES_DELIVERIES')")
     public PedidoVentaResponseDTO entregar(@PathVariable Long id, @Valid @RequestBody NuevaEntrega entrega, Authentication auth) {
         return completar(service.entregar(id, entrega, auth.getName()), auth);
+    }
+
+    /** Hojas membretadas en que se imprimieron el pedido, la orden y los recibos de la venta. */
+    @GetMapping("/{id}/folios-hoja")
+    public FoliosHoja foliosHoja(@PathVariable Long id) { return folioHojaService.listar(id); }
+
+    @PostMapping("/{id}/folios-hoja")
+    public FolioHoja registrarFolioHoja(@PathVariable Long id, @Valid @RequestBody NuevoFolioHoja nuevo, Authentication auth) {
+        return folioHojaService.registrar(id, nuevo, auth.getName());
     }
 
     @PostMapping("/desde-catalogo")

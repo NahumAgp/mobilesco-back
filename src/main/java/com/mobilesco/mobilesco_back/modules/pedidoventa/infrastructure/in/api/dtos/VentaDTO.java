@@ -4,7 +4,9 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
+import com.mobilesco.mobilesco_back.modules.pedidoventa.domain.models.TipoHojaVenta;
 import com.mobilesco.mobilesco_back.modules.pedidoventa.domain.models.TipoPagoVenta;
 
 import jakarta.validation.Valid;
@@ -47,4 +49,14 @@ public final class VentaDTO {
                 @NotNull @Positive(message = "La cantidad debe ser mayor a cero")
                 @Digits(integer = 11, fraction = 3) BigDecimal cantidad) {}
     }
+
+    /** Hoja membretada usada para imprimir un documento de la venta. */
+    public record FolioHoja(Long id, TipoHojaVenta tipo, String folio, String registradoPor, Instant fechaRegistro) {}
+
+    /** Hojas usadas por la venta y el folio que sigue en cada formato. */
+    public record FoliosHoja(List<FolioHoja> registros, Map<TipoHojaVenta, String> siguientes) {}
+
+    public record NuevoFolioHoja(
+            @NotNull(message = "Elige el formato") TipoHojaVenta tipo,
+            @NotBlank(message = "Captura el folio de la hoja") @Size(max = 30, message = "El folio admite hasta 30 caracteres") String folio) {}
 }
