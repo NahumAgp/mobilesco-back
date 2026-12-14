@@ -56,7 +56,7 @@ public class PedidoVentaController {
     public FoliosHoja foliosHoja(@PathVariable Long id) { return folioHojaService.listar(id); }
 
     @PostMapping("/{id}/folios-hoja")
-    public FolioHoja registrarFolioHoja(@PathVariable Long id, @Valid @RequestBody NuevoFolioHoja nuevo, Authentication auth) {
+    public List<FolioHoja> registrarFolioHoja(@PathVariable Long id, @Valid @RequestBody NuevoFolioHoja nuevo, Authentication auth) {
         return folioHojaService.registrar(id, nuevo, auth.getName());
     }
 

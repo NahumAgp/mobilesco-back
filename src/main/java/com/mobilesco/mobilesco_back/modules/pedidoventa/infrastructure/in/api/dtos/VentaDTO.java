@@ -53,10 +53,19 @@ public final class VentaDTO {
     /** Hoja membretada usada para imprimir un documento de la venta. */
     public record FolioHoja(Long id, TipoHojaVenta tipo, String folio, String registradoPor, Instant fechaRegistro) {}
 
-    /** Hojas usadas por la venta y el folio que sigue en cada formato. */
+    /** Hojas usadas por la venta (de la más reciente a la más antigua) y el folio que sigue en cada formato. */
     public record FoliosHoja(List<FolioHoja> registros, Map<TipoHojaVenta, String> siguientes) {}
 
     public record NuevoFolioHoja(
             @NotNull(message = "Elige el formato") TipoHojaVenta tipo,
-            @NotBlank(message = "Captura el folio de la hoja") @Size(max = 30, message = "El folio admite hasta 30 caracteres") String folio) {}
+            @NotBlank(message = "Captura el folio de la hoja") @Size(max = 30, message = "El folio admite hasta 30 caracteres") String folio,
+            @Min(value = 1, message = "Indica cuántas hojas ocupa") @Max(value = 50, message = "Son demasiadas hojas") Integer hojas) {}
+
+    /** Configuración de un formato membretado. `diseno` es el JSON del editor; vacío usa el acomodo original. */
+    public record FormatoMembretado(TipoHojaVenta tipo, String folioSiguiente, String diseno, Instant fechaFondo) {}
+
+    public record FolioFormato(
+            @NotBlank(message = "Captura el folio de la siguiente hoja") @Size(max = 30, message = "El folio admite hasta 30 caracteres") String folio) {}
+
+    public record DisenoFormato(@Size(max = 60000, message = "El diseño es demasiado grande") String diseno) {}
 }

@@ -23,5 +23,5 @@ public class FolioHojaVentaModel {
     @Column(name = "fecha_registro", nullable = false, updatable = false)
     private LocalDateTime fechaRegistro;
 
-    @PrePersist void prePersist() { fechaRegistro = LocalDateTime.now(); }
+    @PrePersist void prePersist() { if (fechaRegistro == null) fechaRegistro = LocalDateTime.now(); }
 }

@@ -118,6 +118,8 @@ public class PermissionEnforcementFilter extends OncePerRequestFilter {
             return null;
         if (path.matches("/api/v1/cfdi/facturas/importar") && HttpMethod.POST.matches(method)) return "ACTION_CFDI_IMPORT";
         if (path.matches("/api/v1/pedidos-venta/[^/]+/entregas") && HttpMethod.POST.matches(method)) return "ACTION_SALES_DELIVERIES";
+        // Imprimir un formato sólo anota en qué hoja salió: basta con poder ver la venta.
+        if (path.matches("/api/v1/pedidos-venta/[^/]+/folios-hoja") && HttpMethod.POST.matches(method)) return null;
         if (path.startsWith("/api/v1/insumos/conjuntos")) return resolveInputSetAction(method);
         if (path.matches(".*/productos/[^/]+/(insumos|operaciones)(/.*)?$")) return "ACTION_PRODUCTS_BOM";
         if (path.endsWith("/ajustar-stock")) return "ACTION_STOCK_ADJUSTMENTS";

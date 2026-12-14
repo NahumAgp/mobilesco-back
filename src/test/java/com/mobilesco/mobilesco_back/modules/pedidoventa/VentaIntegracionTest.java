@@ -150,4 +150,42 @@ class VentaIntegracionTest {
                 .contentType(MediaType.APPLICATION_JSON).content(cuerpo))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("PARCIALMENTE_ENTREGADO"));
     }
+
+    @Test
+    void formatosMembretadosGuardanFolioDisenoYEscaneo() throws Exception {
+        var mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+        var ver = user(VENDEDOR).authorities(() -> "VIEW_SALES_ORDERS");
+        var editar = user(VENDEDOR).authorities(() -> "VIEW_SALES_ORDERS", () -> "ACTION_SALES_ORDERS_EDIT");
+        String base = "/api/v1/pedidos-venta/formatos";
+        String folios = "/api/v1/pedidos-venta/" + venta.getId() + "/folios-hoja";
+
+        mvc.perform(put(base + "/PEDIDO/folio").with(csrf()).with(ver).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"folio\":\"0808\"}")).andExpect(status().isForbidden());
+        mvc.perform(put(base + "/PEDIDO/folio").with(csrf()).with(editar).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"folio\":\"0808\"}")).andExpect(status().isOk());
+        mvc.perform(post(folios).with(csrf()).with(ver).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"tipo\":\"PEDIDO\",\"folio\":\"0808\",\"hojas\":2}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[1].folio").value("0809"));
+        mvc.perform(get(folios).with(ver)).andExpect(status().isOk()).andExpect(jsonPath("$.siguientes.PEDIDO").value("0810"));
+
+        mvc.perform(put(base + "/PEDIDO/diseno").with(csrf()).with(editar).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"diseno\":\"no es json\"}")).andExpect(status().isBadRequest());
+        mvc.perform(put(base + "/PEDIDO/diseno").with(csrf()).with(editar).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"diseno\":\"{\\\"campos\\\":{}}\"}")).andExpect(status().isNoContent());
+
+        var png = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(20, 30, java.awt.image.BufferedImage.TYPE_INT_RGB), "png", png);
+        mvc.perform(multipart(org.springframework.http.HttpMethod.PUT, base + "/PEDIDO/fondo")
+                .file(new org.springframework.mock.web.MockMultipartFile("archivo", "hoja.png", "image/png", png.toByteArray()))
+                .with(csrf()).with(editar)).andExpect(status().isNoContent());
+        mvc.perform(multipart(org.springframework.http.HttpMethod.PUT, base + "/PEDIDO/fondo")
+                .file(new org.springframework.mock.web.MockMultipartFile("archivo", "hoja.png", "image/png", "texto".getBytes()))
+                .with(csrf()).with(editar)).andExpect(status().isBadRequest());
+        mvc.perform(get(base + "/PEDIDO/fondo").with(ver)).andExpect(status().isOk()).andExpect(content().contentType("image/png"));
+        mvc.perform(get(base).with(ver)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.tipo=='PEDIDO')].folioSiguiente").value("0810"))
+                .andExpect(jsonPath("$[?(@.tipo=='PEDIDO')].fechaFondo").isNotEmpty());
+        mvc.perform(delete(base + "/PEDIDO/fondo").with(csrf()).with(ver)).andExpect(status().isForbidden());
+        mvc.perform(delete(base + "/PEDIDO/fondo").with(csrf()).with(editar)).andExpect(status().isNoContent());
+    }
 }
