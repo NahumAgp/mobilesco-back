@@ -55,8 +55,14 @@ public class ProductoPlantillaModeloService {
         });
         productoInsumoRepository.saveAll(insumosNuevos);
 
+        // La plantilla repite la misma operación en cada material: el producto hereda solo las del suyo.
+        Long materialProductoId = producto.getMaterial() != null ? producto.getMaterial().getId() : null;
         List<ProductoOperacionModel> operacionesNuevas = new ArrayList<>();
         for (var plantilla : nivelOperacionRepository.findByNivelIdOrderByOrdenAsc(producto.getNivel().getId())) {
+            Long materialId = plantilla.getMaterial() != null ? plantilla.getMaterial().getId() : null;
+            if (!Objects.equals(materialId, materialProductoId)) {
+                continue;
+            }
             var operacion = plantilla.getOperacion();
             if (!productoOperacionRepository.existsByProductoIdAndOperacionId(producto.getId(), operacion.getId())) {
                 operacionesNuevas.add(ProductoOperacionModel.builder()
