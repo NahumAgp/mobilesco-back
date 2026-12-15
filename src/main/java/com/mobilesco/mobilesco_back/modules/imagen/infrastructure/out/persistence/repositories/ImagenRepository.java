@@ -28,4 +28,8 @@ public interface ImagenRepository extends JpaRepository<ImagenModel, Long> {
     void resetPrincipalFlag(@Param("productoId") Long productoId);
     
     long countByProductoId(Long productoId);
+
+    // Productos que tienen al menos una imagen (para saber que muebles pueden salir en la web publica).
+    @Query("SELECT DISTINCT i.producto.id FROM ImagenModel i WHERE i.producto IS NOT NULL")
+    List<Long> findProductoIdsConImagen();
 }

@@ -1,7 +1,9 @@
 package com.mobilesco.mobilesco_back.modules.imagen.application.usecases;
 
 import java.io.IOException;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -140,6 +142,12 @@ public class ImagenService {
         obtenerProducto(productoId);
         ImagenModel imagen = obtenerPrincipalDelProducto(productoId);
         return imagen != null ? mapToResponseDTO(imagen) : null;
+    }
+
+    /** Ids de los productos que tienen al menos una imagen. */
+    @Transactional(readOnly = true)
+    public Set<Long> idsDeProductosConImagen() {
+        return new HashSet<>(imagenRepository.findProductoIdsConImagen());
     }
 
     public ImagenResponseDTO obtenerPorId(Long id) {

@@ -4,6 +4,7 @@
  * NOMBRE DE LA CLASE: CatalogoPublicoController
  * CONTEXTO: Controlador REST PUBLICO (sin autenticacion) que expone el catalogo de muebles para la web publica.
  * NOTAS: Solo lectura (GET). Reutiliza ProductoService. Solo devuelve modelos y variantes ACTIVOS.
+ *        Por defecto deja fuera los muebles sin ninguna foto (incluirSinImagen=true los muestra).
  *        La whitelist de seguridad para /api/v1/public/** vive en SecurityConfig.
  */
 package com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.controllers;
@@ -50,16 +51,20 @@ public class CatalogoPublicoController {
             @RequestParam(required = false) Long familiaId,
             @RequestParam(required = false) Long subfamiliaId,
             @RequestParam(required = false) Long colorId,
-            @RequestParam(required = false) Long tamanoId) {
-        return ResponseEntity.ok(productoService.listarCatalogoPublico(familiaId, subfamiliaId, colorId, tamanoId));
+            @RequestParam(required = false) Long tamanoId,
+            @RequestParam(defaultValue = "false") boolean incluirSinImagen) {
+        // La web solo muestra muebles con foto; el catalogo interno del ERP pide incluirSinImagen=true.
+        return ResponseEntity.ok(productoService.listarCatalogoPublico(
+                familiaId, subfamiliaId, colorId, tamanoId, !incluirSinImagen));
     }
 
     @Operation(summary = "Facetas del catalogo publico (subfamilias, colores y tamanos con conteo de muebles)")
     @GetMapping("/facetas")
     public ResponseEntity<CatalogoFacetasDTO> obtenerFacetas(
             @RequestParam(required = false) Long familiaId,
-            @RequestParam(required = false) Long subfamiliaId) {
-        return ResponseEntity.ok(productoService.obtenerFacetasPublicas(familiaId, subfamiliaId));
+            @RequestParam(required = false) Long subfamiliaId,
+            @RequestParam(defaultValue = "false") boolean incluirSinImagen) {
+        return ResponseEntity.ok(productoService.obtenerFacetasPublicas(familiaId, subfamiliaId, !incluirSinImagen));
     }
 
     @Operation(summary = "Ficha publica del mueble (modelo) con sus variantes activas")

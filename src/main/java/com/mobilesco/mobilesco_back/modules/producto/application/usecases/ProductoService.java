@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -589,9 +590,12 @@ public class ProductoService {
             Long modeloId,
             Long nivelId,
             Long colorId,
+            Long familiaId,
+            Long lineaId,
             Pageable pageable) {
         Page<ProductoResponseDTO> page = productoRepository
-                .buscarPaginado(activo, normalizarFiltro(busqueda), modeloId, nivelId, colorId, pageable)
+                .buscarPaginado(activo, normalizarFiltro(busqueda), modeloId, nivelId, colorId,
+                        familiaId, lineaId, pageable)
                 .map(this::mapToResponseDTO);
 
         return new PageResponseDTO<>(
@@ -662,9 +666,23 @@ public class ProductoService {
     @Transactional(readOnly = true)
     public List<ModeloCatalogoPublicoDTO> listarCatalogoPublico(Long familiaId, Long subfamiliaId,
                                                                 Long colorId, Long tamanoId) {
+        return listarCatalogoPublico(familiaId, subfamiliaId, colorId, tamanoId, false);
+    }
+
+    /**
+     * Igual que el listado publico; con soloConImagen deja fuera los muebles sin ninguna foto
+     * (ni del modelo ni de sus variantes activas), que es lo que muestra la pagina web.
+     */
+    @Transactional(readOnly = true)
+    public List<ModeloCatalogoPublicoDTO> listarCatalogoPublico(Long familiaId, Long subfamiliaId,
+                                                                Long colorId, Long tamanoId,
+                                                                boolean soloConImagen) {
         Map<Long, List<ProductoModel>> variantesPorModelo = variantesActivasPorModelo();
+        Set<Long> productosConImagen = soloConImagen ? imagenService.idsDeProductosConImagen() : Set.of();
 
         return modelosActivosFiltrados(familiaId, subfamiliaId)
+                .filter(modelo -> !soloConImagen || tieneImagen(
+                        modelo, variantesPorModelo.get(modelo.getId()), productosConImagen))
                 .filter(modelo -> cumpleFiltrosDeVariante(
                         variantesPorModelo.get(modelo.getId()), colorId, tamanoId))
                 .map(modelo -> ModeloCatalogoPublicoDTO.builder()
@@ -689,7 +707,16 @@ public class ProductoService {
      */
     @Transactional(readOnly = true)
     public CatalogoFacetasDTO obtenerFacetasPublicas(Long familiaId, Long subfamiliaId) {
-        Map<Long, List<ProductoModel>> variantesPorModelo = variantesActivasPorModelo();
+        return obtenerFacetasPublicas(familiaId, subfamiliaId, false);
+    }
+
+    /** Facetas publicas; con soloConImagen solo cuentan los muebles que tienen alguna foto. */
+    @Transactional(readOnly = true)
+    public CatalogoFacetasDTO obtenerFacetasPublicas(Long familiaId, Long subfamiliaId, boolean soloConImagen) {
+        Map<Long, List<ProductoModel>> todasLasVariantes = variantesActivasPorModelo();
+        Map<Long, List<ProductoModel>> variantesPorModelo = soloConImagen
+                ? soloModelosConImagen(todasLasVariantes)
+                : todasLasVariantes;
 
         Map<Long, CatalogoFacetasDTO.SubfamiliaFacetaDTO> subfamilias = new LinkedHashMap<>();
         Map<Long, Long> conteoSubfamilias = new LinkedHashMap<>();
@@ -771,6 +798,28 @@ public class ProductoService {
                         || (modelo.getFamilia() != null && familiaId.equals(modelo.getFamilia().getId())))
                 .filter(modelo -> subfamiliaId == null
                         || (modelo.getSubfamilia() != null && subfamiliaId.equals(modelo.getSubfamilia().getId())));
+    }
+
+    // Deja en el mapa solo los modelos con foto; los demas quedan sin variantes y no cuentan en las facetas.
+    private Map<Long, List<ProductoModel>> soloModelosConImagen(Map<Long, List<ProductoModel>> variantesPorModelo) {
+        Set<Long> productosConImagen = imagenService.idsDeProductosConImagen();
+        Map<Long, List<ProductoModel>> resultado = new LinkedHashMap<>();
+        modeloRepository.findByActivo(true).forEach(modelo -> {
+            List<ProductoModel> variantes = variantesPorModelo.get(modelo.getId());
+            if (variantes != null && tieneImagen(modelo, variantes, productosConImagen)) {
+                resultado.put(modelo.getId(), variantes);
+            }
+        });
+        return resultado;
+    }
+
+    // Un mueble tiene imagen si la tiene el modelo o alguna de sus variantes activas.
+    private boolean tieneImagen(ModeloModel modelo, List<ProductoModel> variantes, Set<Long> productosConImagen) {
+        if (modelo.getUrlImagen() != null && !modelo.getUrlImagen().isBlank()) {
+            return true;
+        }
+        return variantes != null && variantes.stream()
+                .anyMatch(variante -> productosConImagen.contains(variante.getId()));
     }
 
     // Todo modelo debe tener una variante activa; con filtros, una misma variante debe satisfacer ambos.
