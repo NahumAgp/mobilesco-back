@@ -93,6 +93,7 @@ class InsumoRepositoryPaginationTest {
                 null,
                 null,
                 null,
+                null,
                 PageRequest.of(0, 1, Sort.by("nombre").ascending()));
 
         assertEquals(1, page.getContent().size());
@@ -116,6 +117,7 @@ class InsumoRepositoryPaginationTest {
                 null,
                 null,
                 false,
+                null,
                 null,
                 null,
                 null,

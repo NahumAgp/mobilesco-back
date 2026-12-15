@@ -27,6 +27,9 @@ public class InsumoUpdateDTO {
     @NotNull(message = "El stock mínimo es obligatorio")
     private Double stockMinimo;
 
+    /** Almacen donde vive el insumo; si no se indica queda en Generales. */
+    private Long almacenId;
+
     //Ubicacion del insumo
     private String ubicacion;
     private String fila;

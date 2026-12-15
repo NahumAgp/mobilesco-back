@@ -8,6 +8,7 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
+import com.mobilesco.mobilesco_back.modules.almacen.domain.models.AlmacenModel;
 import com.mobilesco.mobilesco_back.modules.unidadmedida.domain.models.UnidadMedidaModel;
 import com.mobilesco.mobilesco_back.modules.shared.infrastructure.persistence.CostoDecimalConverter;
 
@@ -61,7 +62,12 @@ public class InsumoModel {
     @Column(name = "descripcion", length = 500)
     private String descripcion;
 
-    //Ubicacion del insumo
+    /** Almacen fisico donde vive el insumo; null solo en conjuntos (no tienen existencias). */
+    @ManyToOne
+    @JoinColumn(name = "almacen_id", foreignKey = @ForeignKey(name = "fk_insumo_almacen"))
+    private AlmacenModel almacen;
+
+    //Ubicacion dentro del almacen
     private String ubicacion;
     private String fila;
     private String columna;

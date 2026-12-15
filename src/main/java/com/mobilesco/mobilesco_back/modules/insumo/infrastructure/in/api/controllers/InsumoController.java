@@ -86,12 +86,13 @@ public class InsumoController {
             @RequestParam(required = false) Boolean stockBajo,
             @RequestParam(required = false) String tipoInsumo,
             @RequestParam(required = false) Long unidadMedidaId,
-            @RequestParam(required = false) String ubicacion) {
+            @RequestParam(required = false) String ubicacion,
+            @RequestParam(required = false) Long almacenId) {
         if (page != null) {
             return ResponseEntity.ok(
                     insumoService.listarPaginado(
                             page, size, sortBy, direction, busqueda, activo, stockBajo,
-                            tipoInsumo, unidadMedidaId, ubicacion));
+                            tipoInsumo, unidadMedidaId, ubicacion, almacenId));
         }
 
         return ResponseEntity.ok(insumoService.listar());
@@ -138,9 +139,10 @@ public class InsumoController {
             @RequestParam(required = false, defaultValue = "asc") String direction,
             @RequestParam(required = false) String tipoInsumo,
             @RequestParam(required = false) Long unidadMedidaId,
-            @RequestParam(required = false) String ubicacion) {
+            @RequestParam(required = false) String ubicacion,
+            @RequestParam(required = false) Long almacenId) {
         byte[] excel = insumoService.generarReporteExcel(
-                activo, stockBajo, busqueda, sortBy, direction, tipoInsumo, unidadMedidaId, ubicacion);
+                activo, stockBajo, busqueda, sortBy, direction, tipoInsumo, unidadMedidaId, ubicacion, almacenId);
         String filename = "insumos.xlsx";
 
         return ResponseEntity.ok()

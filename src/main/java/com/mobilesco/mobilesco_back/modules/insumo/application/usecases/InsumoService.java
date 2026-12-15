@@ -23,6 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.mobilesco.mobilesco_back.dto.common.PageResponseDTO;
+import com.mobilesco.mobilesco_back.modules.almacen.application.usecases.AlmacenService;
 import com.mobilesco.mobilesco_back.modules.compra.domain.models.DetalleCompraModel;
 import com.mobilesco.mobilesco_back.modules.compra.infrastructure.out.persistence.repositories.DetalleCompraRepository;
 import com.mobilesco.mobilesco_back.modules.insumo.domain.enums.TipoInsumo;
@@ -69,6 +70,7 @@ public class InsumoService {
     private final KardexRepository kardexRepository;
     private final DetalleSalidaInsumoRepository detalleSalidaInsumoRepository;
     private final StockMinimoNotificacionService stockMinimoNotificacionService;
+    private final AlmacenService almacenService;
 
     /**
      * ACTUALIZAR un insumo existente
@@ -117,6 +119,12 @@ public class InsumoService {
         insumo.setNombre(dto.getNombre());
         insumo.setDescripcion(dto.getDescripcion());
         insumo.setTipoInsumo(dto.getTipoInsumo());
+        if (dto.getAlmacenId() != null || insumo.getAlmacen() == null) {
+            Long almacenActualId = insumo.getAlmacen() == null ? null : insumo.getAlmacen().getId();
+            if (almacenActualId == null || !almacenActualId.equals(dto.getAlmacenId())) {
+                insumo.setAlmacen(almacenService.resolverParaInsumo(dto.getAlmacenId()));
+            }
+        }
         insumo.setUbicacion(dto.getUbicacion());
         insumo.setFila(dto.getFila());
         insumo.setColumna(dto.getColumna());
@@ -185,6 +193,7 @@ public InsumoResponseDTO crear(InsumoCreateDTO dto) {
             .nombre(dto.getNombre())
             .descripcion(dto.getDescripcion())
             .tipoInsumo(dto.getTipoInsumo())
+            .almacen(almacenService.resolverParaInsumo(dto.getAlmacenId()))
             .ubicacion(dto.getUbicacion())
             .fila(dto.getFila())
             .columna(dto.getColumna())
@@ -242,13 +251,13 @@ public InsumoResponseDTO crear(InsumoCreateDTO dto) {
     @Transactional(readOnly = true)
     public PageResponseDTO<InsumoResponseDTO> listarPaginado(int page, Integer size, String sortBy, String direction,
             String busqueda, Boolean activo, Boolean stockBajo) {
-        return listarPaginado(page, size, sortBy, direction, busqueda, activo, stockBajo, null, null, null);
+        return listarPaginado(page, size, sortBy, direction, busqueda, activo, stockBajo, null, null, null, null);
     }
 
     @Transactional(readOnly = true)
     public PageResponseDTO<InsumoResponseDTO> listarPaginado(int page, Integer size, String sortBy, String direction,
             String busqueda, Boolean activo, Boolean stockBajo, String tipoInsumo, Long unidadMedidaId,
-            String ubicacion) {
+            String ubicacion, Long almacenId) {
         int pageNumber = Math.max(page, 0);
         int pageSize = size == null || size <= 0 ? PAGE_SIZE : Math.min(size, 100);
 
@@ -260,7 +269,7 @@ public InsumoResponseDTO crear(InsumoCreateDTO dto) {
         String filtroTipo = tipoInsumo == null || tipoInsumo.isBlank() ? null : tipoInsumo.trim();
         String filtroUbicacion = ubicacion == null || ubicacion.isBlank() ? null : ubicacion.trim();
         Page<InsumoModel> result = filtro == null && activo == null && !Boolean.TRUE.equals(stockBajo)
-                && filtroTipo == null && unidadMedidaId == null && filtroUbicacion == null
+                && filtroTipo == null && unidadMedidaId == null && filtroUbicacion == null && almacenId == null
                 ? insumoRepository.findAll(pageable)
                 : insumoRepository.buscarPaginado(
                         filtro,
@@ -269,6 +278,7 @@ public InsumoResponseDTO crear(InsumoCreateDTO dto) {
                         filtroTipo,
                         unidadMedidaId,
                         filtroUbicacion,
+                        almacenId,
                         pageable);
 
         return new PageResponseDTO<>(
@@ -373,11 +383,11 @@ public InsumoResponseDTO crear(InsumoCreateDTO dto) {
 
     @Transactional(readOnly = true)
     public byte[] generarReporteExcel(Boolean activo, Boolean stockBajo, String busqueda, String sortBy, String direction) {
-        return generarReporteExcel(activo, stockBajo, busqueda, sortBy, direction, null, null, null);
+        return generarReporteExcel(activo, stockBajo, busqueda, sortBy, direction, null, null, null, null);
     }
 
     public byte[] generarReporteExcel(Boolean activo, Boolean stockBajo, String busqueda, String sortBy, String direction,
-            String tipoInsumo, Long unidadMedidaId, String ubicacion) {
+            String tipoInsumo, Long unidadMedidaId, String ubicacion, Long almacenId) {
         List<InsumoResponseDTO> insumos = mapToResponseDTOList(
                 insumoRepository.findAll(construirSortInsumos(sortBy, direction)));
 
@@ -388,13 +398,14 @@ public InsumoResponseDTO crear(InsumoCreateDTO dto) {
                 .filter(insumo -> tipoInsumo == null || tipoInsumo.isBlank()
                         || tipoInsumo.equalsIgnoreCase(nvl(insumo.getTipoInsumo())))
                 .filter(insumo -> unidadMedidaId == null || Objects.equals(insumo.getUnidadMedidaId(), unidadMedidaId))
+                .filter(insumo -> almacenId == null || Objects.equals(insumo.getAlmacenId(), almacenId))
                 .filter(insumo -> ubicacion == null || ubicacion.isBlank()
                         || nvl(insumo.getUbicacion()).toLowerCase().contains(ubicacion.trim().toLowerCase()))
                 .collect(Collectors.toList());
 
         String[] headers = {
-                "ID", "Codigo", "Codigo barras", "Nombre", "Descripcion", "Ubicacion", "Fila", "Columna",
-                "Tipo de insumo", "Unidad", "Stock actual", "Stock minimo", "Costo cotizacion", "Estado", "Fecha registro"
+                "ID", "Codigo", "Codigo barras", "Nombre", "Descripcion", "Tipo de insumo", "Almacen",
+                "Ubicacion", "Fila", "Columna", "Unidad", "Stock actual", "Stock minimo", "Costo cotizacion", "Estado", "Fecha registro"
         };
 
         return ExcelReportBuilder.generate(
@@ -409,6 +420,7 @@ public InsumoResponseDTO crear(InsumoCreateDTO dto) {
                                 nvl(insumo.getNombre()),
                                 nvl(insumo.getDescripcion()),
                                 nvl(insumo.getTipoInsumo()),
+                                nvl(insumo.getAlmacenNombre()),
                                 nvl(insumo.getUbicacion()),
                                 nvl(insumo.getFila()),
                                 nvl(insumo.getColumna()),
@@ -641,6 +653,8 @@ public InsumoResponseDTO crear(InsumoCreateDTO dto) {
                 .nombre(insumo.getNombre())
                 .descripcion(insumo.getDescripcion())
                 .tipoInsumo(insumo.getTipoInsumo())
+                .almacenId(insumo.getAlmacen() == null ? null : insumo.getAlmacen().getId())
+                .almacenNombre(insumo.getAlmacen() == null ? null : insumo.getAlmacen().getNombre())
                 .ubicacion(insumo.getUbicacion())
                 .fila(insumo.getFila())
                 .columna(insumo.getColumna())   

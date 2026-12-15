@@ -24,6 +24,9 @@ public class InsumoCreateDTO {
     private String tipoInsumo;
 
 
+    /** Almacen donde vive el insumo; si no se indica queda en Generales. */
+    private Long almacenId;
+
     //Ubicacion del insumo
     private String ubicacion;
     private String fila;

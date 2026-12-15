@@ -33,6 +33,8 @@ public class InsumoResponseDTO {
     private LocalDateTime fechaRegistro;
     private LocalDateTime fechaActualizacion;
 
+    private Long almacenId;
+    private String almacenNombre;
     private String ubicacion;
     private String fila;
     private String columna;

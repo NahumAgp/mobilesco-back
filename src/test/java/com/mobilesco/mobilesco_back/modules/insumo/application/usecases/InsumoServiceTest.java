@@ -26,6 +26,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import com.mobilesco.mobilesco_back.modules.almacen.application.usecases.AlmacenService;
 import com.mobilesco.mobilesco_back.modules.compra.infrastructure.out.persistence.repositories.DetalleCompraRepository;
 import com.mobilesco.mobilesco_back.modules.insumo.domain.models.InsumoModel;
 import com.mobilesco.mobilesco_back.modules.kardex.application.usecases.KardexService;
@@ -68,7 +69,8 @@ class InsumoServiceTest {
                 productoInsumoRepository,
                 kardexRepository,
                 detalleSalidaInsumoRepository,
-                stockMinimoNotificacionService);
+                stockMinimoNotificacionService,
+                mock(AlmacenService.class));
 
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(
@@ -186,7 +188,7 @@ class InsumoServiceTest {
 
         InsumoModel tornillo = insumo(1L, "Tornillo", unidad);
         InsumoModel tuerca = insumo(2L, "Tuerca", unidad);
-        when(insumoRepository.buscarPaginado(eq("tor"), eq(true), eq(true), isNull(), isNull(), isNull(), any(Pageable.class)))
+        when(insumoRepository.buscarPaginado(eq("tor"), eq(true), eq(true), isNull(), isNull(), isNull(), isNull(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(tornillo, tuerca), PageRequest.of(1, 2), 5));
         when(detalleCompraRepository.findUltimosCostosRecibidosByInsumos(List.of(1L, 2L)))
                 .thenReturn(List.of());
@@ -213,7 +215,7 @@ class InsumoServiceTest {
         assertEquals(true, response.getContent().get(1).getPuedeEliminar());
 
         ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
-        verify(insumoRepository).buscarPaginado(eq("tor"), eq(true), eq(true), isNull(), isNull(), isNull(), pageable.capture());
+        verify(insumoRepository).buscarPaginado(eq("tor"), eq(true), eq(true), isNull(), isNull(), isNull(), isNull(), pageable.capture());
         assertEquals(1, pageable.getValue().getPageNumber());
         assertEquals(2, pageable.getValue().getPageSize());
         verify(insumoRepository, never()).findAll(any(org.springframework.data.domain.Sort.class));

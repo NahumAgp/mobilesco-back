@@ -41,7 +41,7 @@ public interface InsumoRepository extends JpaRepository<InsumoModel, Long> {
     List<InsumoModel> findAll(org.springframework.data.domain.Sort sort);
 
     @Override
-    @EntityGraph(attributePaths = "unidadMedida")
+    @EntityGraph(attributePaths = {"unidadMedida", "almacen"})
     @Query("SELECT i FROM InsumoModel i WHERE i.conjunto = false")
     Page<InsumoModel> findAll(Pageable pageable);
 
@@ -97,15 +97,17 @@ public interface InsumoRepository extends JpaRepository<InsumoModel, Long> {
             @Param("busqueda") String busqueda,
             @Param("activo") Boolean activo);
 
-    @EntityGraph(attributePaths = "unidadMedida")
+    @EntityGraph(attributePaths = {"unidadMedida", "almacen"})
     @Query("""
             SELECT i
             FROM InsumoModel i
             LEFT JOIN i.unidadMedida um
+            LEFT JOIN i.almacen al
             WHERE i.conjunto = false AND (:activo IS NULL OR i.activo = :activo)
               AND (:stockBajo = false OR (i.stockActual - COALESCE(i.stockApartado, 0)) <= i.stockMinimo)
               AND (:tipoInsumo IS NULL OR :tipoInsumo = '' OR LOWER(COALESCE(i.tipoInsumo, '')) = LOWER(:tipoInsumo))
               AND (:unidadMedidaId IS NULL OR um.id = :unidadMedidaId)
+              AND (:almacenId IS NULL OR i.almacen.id = :almacenId)
               AND (:ubicacion IS NULL OR :ubicacion = '' OR LOWER(COALESCE(i.ubicacion, '')) LIKE LOWER(CONCAT('%', :ubicacion, '%')))
               AND (
                     :busqueda IS NULL OR :busqueda = '' OR
@@ -116,6 +118,7 @@ public interface InsumoRepository extends JpaRepository<InsumoModel, Long> {
                     LOWER(COALESCE(i.descripcion, '')) LIKE LOWER(CONCAT('%', :busqueda, '%')) OR
                     LOWER(CAST(i.tipoInsumo AS string)) LIKE LOWER(CONCAT('%', :busqueda, '%')) OR
                     LOWER(COALESCE(i.ubicacion, '')) LIKE LOWER(CONCAT('%', :busqueda, '%')) OR
+                    LOWER(COALESCE(al.nombre, '')) LIKE LOWER(CONCAT('%', :busqueda, '%')) OR
                     LOWER(COALESCE(i.fila, '')) LIKE LOWER(CONCAT('%', :busqueda, '%')) OR
                     LOWER(COALESCE(i.columna, '')) LIKE LOWER(CONCAT('%', :busqueda, '%')) OR
                     LOWER(COALESCE(um.nombre, '')) LIKE LOWER(CONCAT('%', :busqueda, '%')) OR
@@ -133,6 +136,7 @@ public interface InsumoRepository extends JpaRepository<InsumoModel, Long> {
             @Param("tipoInsumo") String tipoInsumo,
             @Param("unidadMedidaId") Long unidadMedidaId,
             @Param("ubicacion") String ubicacion,
+            @Param("almacenId") Long almacenId,
             Pageable pageable);
 
     @Query("""
