@@ -9,6 +9,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -18,8 +19,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.mobilesco.mobilesco_back.dto.common.PageResponseDTO;
 import com.mobilesco.mobilesco_back.modules.auth.application.usecases.AccesoService;
+import com.mobilesco.mobilesco_back.modules.auth.application.usecases.InvitacionCorreoService;
 import com.mobilesco.mobilesco_back.config.ApiPaths;
+import com.mobilesco.mobilesco_back.modules.auth.domain.models.InvitacionUsuarioModel;
 import com.mobilesco.mobilesco_back.modules.auth.domain.models.RolModel;
 import com.mobilesco.mobilesco_back.modules.auth.domain.models.UsuarioModel;
 import com.mobilesco.mobilesco_back.modules.auth.infrastructure.in.api.dtos.InvitacionUsuarioCreateDTO;
@@ -42,9 +46,11 @@ import jakarta.validation.Valid;
 public class AccesoController {
 
     private final AccesoService accesoService;
+    private final InvitacionCorreoService invitacionCorreoService;
 
-    public AccesoController(AccesoService accesoService) {
+    public AccesoController(AccesoService accesoService, InvitacionCorreoService invitacionCorreoService) {
         this.accesoService = accesoService;
+        this.invitacionCorreoService = invitacionCorreoService;
     }
 
     @GetMapping("/roles")
@@ -146,7 +152,39 @@ public class AccesoController {
             Authentication authentication
     ) {
         String creador = authentication != null ? authentication.getName() : "sistema";
-        return ResponseEntity.status(HttpStatus.CREATED).body(accesoService.crearInvitacion(dto, creador));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(invitacionCorreoService.enviar(accesoService.crearInvitacion(dto, creador)));
+    }
+
+    // La lista incluye los tokens, por eso exige el permiso de crear invitaciones y no solo ver usuarios.
+    @GetMapping("/invitaciones")
+    @PreAuthorize("hasAuthority('VIEW_USERS') and hasAuthority('ACTION_INVITATIONS_CREATE')")
+    public ResponseEntity<PageResponseDTO<InvitacionUsuarioResponseDTO>> invitaciones(
+            @RequestParam(defaultValue = "0") Integer page,
+            @RequestParam(defaultValue = "10") Integer size
+    ) {
+        PageRequest pageable = PageRequest.of(
+                Math.max(page, 0),
+                Math.min(Math.max(size, 1), 100),
+                TypeSafeSorts.desc(InvitacionUsuarioModel.class, InvitacionUsuarioModel::getCreatedAt));
+        return ResponseEntity.ok(accesoService.listarInvitaciones(pageable));
+    }
+
+    @PostMapping("/invitaciones/{id}/renovar")
+    @PreAuthorize("hasAuthority('VIEW_USERS') and hasAuthority('ACTION_INVITATIONS_CREATE')")
+    public ResponseEntity<InvitacionUsuarioResponseDTO> renovarInvitacion(
+            @PathVariable Long id,
+            Authentication authentication
+    ) {
+        return ResponseEntity.ok(
+                invitacionCorreoService.enviar(accesoService.renovarInvitacion(id, authentication.getName())));
+    }
+
+    @DeleteMapping("/invitaciones/{id}")
+    @PreAuthorize("hasAuthority('VIEW_USERS') and hasAuthority('ACTION_INVITATIONS_CREATE')")
+    public ResponseEntity<Void> cancelarInvitacion(@PathVariable Long id, Authentication authentication) {
+        accesoService.cancelarInvitacion(id, authentication.getName());
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/usuarios-pendientes")

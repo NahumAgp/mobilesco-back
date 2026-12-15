@@ -2,6 +2,8 @@ package com.mobilesco.mobilesco_back.modules.auth.infrastructure.in.api.dtos;
 
 import java.time.LocalDateTime;
 
+import com.mobilesco.mobilesco_back.modules.auth.domain.models.EstadoInvitacionUsuario;
+
 import lombok.Getter;
 import lombok.Setter;
 
@@ -24,4 +26,7 @@ public class InvitacionUsuarioResponseDTO {
     private String createdBy;
     private String usedBy;
     private Long empleadoId;
+    private EstadoInvitacionUsuario estado;
+    private LocalDateTime expiresAt;
+    private Boolean correoEnviado;
 }
