@@ -67,8 +67,30 @@ public class AuthService {
     public TokenPair loginGoogle(String idToken) {
         GoogleIdentityService.Identity identity = googleIdentityService.verify(idToken);
         UsuarioModel user = userRepository.findByGoogleSubject(identity.subject())
-                .orElseGet(() -> userRepository.findByEmail(identity.email()).orElseThrow(
-                        () -> new org.springframework.security.authentication.BadCredentialsException("Cuenta sin acceso autorizado")));
+                .or(() -> userRepository.findByEmail(identity.email()))
+                .filter(existente -> !accesoService.esperaInvitacion(existente))
+                .orElseGet(() -> activarInvitacion(identity));
+        validarIdentidadGoogle(user, identity);
+        user.setGoogleSubject(identity.subject());
+        user.setLastLoginAt(LocalDateTime.now());
+        userRepository.save(user);
+        return new TokenPair(jwtService.generateAccessToken(user, accesoService.obtenerPermisosEfectivos(user)),
+                refreshTokenService.issue(user));
+    }
+
+    /** Cuenta existente y activa que corresponde a esa identidad. No activa invitaciones ni inicia sesion. */
+    public UsuarioModel identificarConGoogle(String idToken) {
+        GoogleIdentityService.Identity identity = googleIdentityService.verify(idToken);
+        UsuarioModel user = userRepository.findByGoogleSubject(identity.subject())
+                .or(() -> userRepository.findByEmail(identity.email()))
+                .filter(existente -> !accesoService.esperaInvitacion(existente))
+                .orElseThrow(() -> new org.springframework.security.authentication.BadCredentialsException(
+                        "No hay una cuenta con el correo " + identity.email() + ". Si te invitaron, entra con Google desde el inicio de sesión."));
+        validarIdentidadGoogle(user, identity);
+        return user;
+    }
+
+    private void validarIdentidadGoogle(UsuarioModel user, GoogleIdentityService.Identity identity) {
         validarCuentaActiva(user);
         if (user.getEmpleado() != null && !Boolean.TRUE.equals(user.getEmpleado().getActivo())) {
             throw new DisabledException("Empleado inactivo");
@@ -79,11 +101,13 @@ public class AuthService {
         if (user.getGoogleSubject() != null && !user.getGoogleSubject().equals(identity.subject())) {
             throw new org.springframework.security.authentication.BadCredentialsException("La cuenta ya está vinculada con otra identidad de Google");
         }
-        user.setGoogleSubject(identity.subject());
-        user.setLastLoginAt(LocalDateTime.now());
-        userRepository.save(user);
-        return new TokenPair(jwtService.generateAccessToken(user, accesoService.obtenerPermisosEfectivos(user)),
-                refreshTokenService.issue(user));
+    }
+
+    private UsuarioModel activarInvitacion(GoogleIdentityService.Identity identity) {
+        accesoService.activarConGoogle(identity);
+        // Se vuelve a leer con roles y permisos cargados: la transaccion que creo la cuenta ya cerro.
+        return userRepository.findByEmail(identity.email())
+                .orElseThrow(() -> new NotFoundException("Usuario no encontrado"));
     }
 
     public TokenPair refresh(String refreshToken) {

@@ -50,7 +50,8 @@ class AccesoServiceTest {
                 rolRepository,
                 permisoRepository,
                 mock(AccesoAuditLogRepository.class),
-                mock(PasswordEncoder.class));
+                mock(PasswordEncoder.class),
+                new InvitacionVigencia(7));
     }
 
     @Test
