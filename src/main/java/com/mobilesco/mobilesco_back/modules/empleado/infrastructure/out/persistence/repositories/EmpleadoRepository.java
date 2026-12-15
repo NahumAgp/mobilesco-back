@@ -1,5 +1,6 @@
 package com.mobilesco.mobilesco_back.modules.empleado.infrastructure.out.persistence.repositories;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -30,6 +31,8 @@ public interface EmpleadoRepository extends JpaRepository<EmpleadoModel, Long> {
 
     @EntityGraph(attributePaths = "areaTrabajo")
     List<EmpleadoModel> findByActivo(Boolean activo);
+
+    List<EmpleadoModel> findByActivoTrueAndAreaTrabajoIdIn(Collection<Long> areaIds);
 
     @EntityGraph(attributePaths = "areaTrabajo")
     List<EmpleadoModel> findByNombreContainingIgnoreCase(String nombre);

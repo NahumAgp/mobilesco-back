@@ -18,6 +18,15 @@ public interface AreaTrabajoRepository extends JpaRepository<AreaTrabajoModel, L
     List<AreaTrabajoModel> findByActivoTrueOrderByNombreAsc();
     List<AreaTrabajoModel> findAllByOrderByNombreAsc();
 
+    /** Áreas activas donde el empleado es responsable o suplente de los avances. */
+    @Query("""
+            SELECT a FROM AreaTrabajoModel a
+            LEFT JOIN a.responsable r LEFT JOIN a.suplente s
+            WHERE a.activo = true AND (r.id = :empleadoId OR s.id = :empleadoId)
+            ORDER BY a.nombre
+            """)
+    List<AreaTrabajoModel> findACargoDe(@Param("empleadoId") Long empleadoId);
+
     @Query("""
             SELECT a
             FROM AreaTrabajoModel a
