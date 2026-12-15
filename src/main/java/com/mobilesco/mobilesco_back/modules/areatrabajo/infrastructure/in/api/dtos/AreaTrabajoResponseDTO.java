@@ -13,6 +13,10 @@ public class AreaTrabajoResponseDTO {
     private String nombre;
     private String descripcion;
     private Boolean activo;
+    private Long responsableId;
+    private String responsableNombre;
+    private Long suplenteId;
+    private String suplenteNombre;
     private LocalDateTime fechaRegistro;
     private LocalDateTime fechaActualizacion;
 }

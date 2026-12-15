@@ -24,6 +24,14 @@ import jakarta.persistence.LockModeType;
 
 public interface ProductoRepository extends JpaRepository<ProductoModel, Long> {
 
+    /** [modeloId, productoId, sku] de los productos activos. */
+    @Query("""
+            SELECT p.modelo.id, p.id, p.sku FROM ProductoModel p
+            WHERE p.activo = true AND p.modelo IS NOT NULL
+            ORDER BY p.sku
+            """)
+    List<Object[]> findSkusActivosPorModelo();
+
     @Query("""
             SELECT DISTINCT p
             FROM ProductoModel p
@@ -107,6 +115,8 @@ public interface ProductoRepository extends JpaRepository<ProductoModel, Long> {
               AND (:modeloId IS NULL OR m.id = :modeloId)
               AND (:nivelId IS NULL OR n.id = :nivelId)
               AND (:colorId IS NULL OR c.id = :colorId)
+              AND (:familiaId IS NULL OR f.id = :familiaId)
+              AND (:lineaId IS NULL OR l.id = :lineaId)
               AND (
                     :busqueda IS NULL
                     OR LOWER(p.sku) LIKE LOWER(CONCAT('%', :busqueda, '%'))
@@ -128,5 +138,7 @@ public interface ProductoRepository extends JpaRepository<ProductoModel, Long> {
             @Param("modeloId") Long modeloId,
             @Param("nivelId") Long nivelId,
             @Param("colorId") Long colorId,
+            @Param("familiaId") Long familiaId,
+            @Param("lineaId") Long lineaId,
             Pageable pageable);
 }

@@ -2,7 +2,7 @@
  * PATH (direccion): mobilesco-back/src/main/java/com/mobilesco/mobilesco_back/modules/producto/infrastructure/in/api/dtos/CatalogoFacetasDTO.java
  * AUTOR: Mobilesco
  * NOMBRE DE LA CLASE: CatalogoFacetasDTO
- * CONTEXTO: DTO de salida (solo lectura) con las facetas del catalogo PUBLICO: opciones de subfamilia,
+ * CONTEXTO: DTO de salida (solo lectura) con las facetas del catalogo PUBLICO: opciones de
  *           color y tamano disponibles con su conteo de muebles (modelos activos).
  * NOTAS: Aditivo. El conteo es de MODELOS (muebles) con al menos una variante activa que tenga la opcion,
  *        no de variantes, para que coincida con lo que el grid publico mostraria al aplicar el filtro.
@@ -22,6 +22,7 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class CatalogoFacetasDTO {
 
+    /** Siempre vacía desde que no hay subfamilias (V47); se conserva para no romper la web pública. */
     private List<SubfamiliaFacetaDTO> subfamilias;
     private List<ColorFacetaDTO> colores;
     private List<TamanoFacetaDTO> tamanos;

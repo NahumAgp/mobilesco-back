@@ -54,8 +54,6 @@ import com.mobilesco.mobilesco_back.modules.modelo.infrastructure.in.api.dtos.Si
 import com.mobilesco.mobilesco_back.modules.modelo.infrastructure.in.api.dtos.SincronizacionMedidasVariantesResponseDTO;
 import com.mobilesco.mobilesco_back.modules.modelo.infrastructure.in.api.dtos.SincronizacionOperacionesVariantesResponseDTO;
 import com.mobilesco.mobilesco_back.modules.modelo.infrastructure.out.persistence.repositories.ModeloRepository;
-import com.mobilesco.mobilesco_back.modules.subfamilia.domain.models.SubfamiliaModel;
-import com.mobilesco.mobilesco_back.modules.subfamilia.infrastructure.out.persistence.repositories.SubfamiliaRepository;
 import com.mobilesco.mobilesco_back.modules.insumo.domain.models.InsumoModel;
 import com.mobilesco.mobilesco_back.modules.insumo.infrastructure.out.persistence.repositories.InsumoRepository;
 import com.mobilesco.mobilesco_back.modules.operacion.domain.models.OperacionModel;
@@ -104,7 +102,6 @@ public class ModeloService {
     private final ModeloRepository modeloRepository;
     private final FamiliaRepository familiaRepository;
     private final MaterialRepository materialRepository;
-    private final SubfamiliaRepository subfamiliaRepository;
     private final ProductoRepository productoRepository;
     private final NivelRepository nivelRepository;
     private final CategoriaRepository categoriaRepository;
@@ -120,7 +117,6 @@ public class ModeloService {
     public ModeloService(ModeloRepository modeloRepository,
                          FamiliaRepository familiaRepository,
                          MaterialRepository materialRepository,
-                         SubfamiliaRepository subfamiliaRepository,
                          ProductoRepository productoRepository,
                          NivelRepository nivelRepository,
                          CategoriaRepository categoriaRepository,
@@ -135,7 +131,6 @@ public class ModeloService {
         this.modeloRepository = modeloRepository;
         this.familiaRepository = familiaRepository;
         this.materialRepository = materialRepository;
-        this.subfamiliaRepository = subfamiliaRepository;
         this.productoRepository = productoRepository;
         this.nivelRepository = nivelRepository;
         this.categoriaRepository = categoriaRepository;
@@ -169,11 +164,6 @@ public class ModeloService {
                 dto.setLineaId(modelo.getFamilia().getLinea().getId());
                 dto.setLineaNombre(modelo.getFamilia().getLinea().getNombre());
             }
-        }
-        if (modelo.getSubfamilia() != null) {
-            dto.setSubfamiliaId(modelo.getSubfamilia().getId());
-            dto.setSubfamiliaNombre(modelo.getSubfamilia().getNombre());
-            dto.setSubfamiliaCodigo(modelo.getSubfamilia().getCodigo());
         }
         dto.setCategorias(nivelRepository.findByModeloIdOrderByCodigoAsc(modelo.getId()).stream()
                 .map(this::mapCategoria)
@@ -267,15 +257,14 @@ public class ModeloService {
     public synchronized ModeloResponseDTO crear(ModeloCreateDTO dto) {
         FamiliaModel familia = familiaRepository.findById(dto.getFamiliaId())
                 .orElseThrow(() -> new NotFoundException("Familia no encontrada con ID: " + dto.getFamiliaId()));
-        SubfamiliaModel subfamilia = resolverSubfamilia(dto.getSubfamiliaId(), familia);
         String nombre = dto.getNombre().trim();
-        boolean nombreDuplicado = existeNombreEnClasificacion(familia.getId(), subfamilia, nombre, null);
+        boolean nombreDuplicado = existeNombreEnClasificacion(familia.getId(), nombre, null);
         if (nombreDuplicado) {
             throw new BadRequestException("Ya existe un modelo con el nombre: " + nombre + " en la clasificación seleccionada");
         }
 
         ModeloModel modelo = new ModeloModel();
-        modelo.setCodigo(sugerirCodigo(nombre, familia.getId(), dto.getSubfamiliaId()));
+        modelo.setCodigo(sugerirCodigo(nombre, familia.getId()));
         modelo.setNombre(nombre);
         modelo.setDescripcion(dto.getDescripcion());
         modelo.setDescripcionCorta(dto.getDescripcionCorta());
@@ -283,7 +272,6 @@ public class ModeloService {
         modelo.setActivo(dto.getActivo() != null ? dto.getActivo() : true);
         modelo.setCostoInicialPendiente(Boolean.TRUE.equals(dto.getCostoInicialPendiente()));
         modelo.setFamilia(familia);
-        modelo.setSubfamilia(subfamilia);
 
         ModeloModel guardado = modeloRepository.save(modelo);
         sincronizarMateriales(guardado, dto.getMateriales());
@@ -300,19 +288,13 @@ public class ModeloService {
     }
 
     public String sugerirCodigo(String nombre, Long familiaId) {
-        return sugerirCodigo(nombre, familiaId, null);
-    }
-
-    public String sugerirCodigo(String nombre, Long familiaId, Long subfamiliaId) {
         if (familiaId == null) {
             return sugerirCodigo(nombre);
         }
         if (!familiaRepository.existsById(familiaId)) {
             throw new NotFoundException("Familia no encontrada con ID: " + familiaId);
         }
-        List<ModeloModel> modelos = subfamiliaId != null
-                ? modeloRepository.findBySubfamiliaId(subfamiliaId)
-                : modeloRepository.findByFamiliaIdAndSubfamiliaIsNull(familiaId);
+        List<ModeloModel> modelos = modeloRepository.findByFamiliaId(familiaId);
         return CatalogCodeGenerator.generate(nombre, modelos.stream()
                 .map(ModeloModel::getCodigo)
                 .toList());
@@ -339,7 +321,7 @@ public class ModeloService {
                 .filter(modelo -> familiaId == null || Objects.equals(modelo.getFamiliaId(), familiaId))
                 .filter(modelo -> lineaId == null || Objects.equals(modelo.getLineaId(), lineaId))
                 .filter(modelo -> familiaNormalizada.isBlank()
-                        || Stream.of(modelo.getLineaNombre(), modelo.getFamiliaNombre(), modelo.getSubfamiliaNombre())
+                        || Stream.of(modelo.getLineaNombre(), modelo.getFamiliaNombre())
                         .filter(valor -> valor != null && !valor.isBlank())
                         .map(valor -> valor.toLowerCase(Locale.ROOT))
                         .anyMatch(valor -> valor.contains(familiaNormalizada)))
@@ -453,7 +435,6 @@ public class ModeloService {
                         modelo.getDescripcion(),
                         modelo.getLineaNombre(),
                         modelo.getFamiliaNombre(),
-                        modelo.getSubfamiliaNombre(),
                         modelo.getFamiliaId() != null ? String.valueOf(modelo.getFamiliaId()) : null,
                         modelo.getActivo() != null ? (modelo.getActivo() ? "activo" : "inactivo") : null,
                         modelo.getCreatedAt() != null ? modelo.getCreatedAt().toString() : null,
@@ -483,21 +464,14 @@ public class ModeloService {
         String codigoDestino = dto.getCodigo() != null ? dto.getCodigo().trim() : existente.getCodigo();
         String nombreDestino = dto.getNombre() != null ? dto.getNombre().trim() : existente.getNombre();
 
-        SubfamiliaModel subfamiliaDestino = dto.getSubfamiliaId() != null
-                ? resolverSubfamilia(dto.getSubfamiliaId(), familiaDestino)
-                : existente.getSubfamilia();
-        if (subfamiliaDestino != null && !Objects.equals(subfamiliaDestino.getFamilia().getId(), familiaDestino.getId())) {
-            subfamiliaDestino = null;
-        }
-
         boolean codigoDuplicado = existeCodigoEnClasificacion(
-                familiaDestino.getId(), subfamiliaDestino, codigoDestino, id);
+                familiaDestino.getId(), codigoDestino, id);
         if (codigoDuplicado) {
             throw new BadRequestException("Ya existe un modelo con el codigo: " + codigoDestino + " en la clasificación seleccionada");
         }
 
         boolean nombreDuplicadoActualizacion = existeNombreEnClasificacion(
-                familiaDestino.getId(), subfamiliaDestino, nombreDestino, id);
+                familiaDestino.getId(), nombreDestino, id);
         if (nombreDuplicadoActualizacion) {
             throw new BadRequestException("Ya existe un modelo con el nombre: " + nombreDestino + " en la clasificación seleccionada");
         }
@@ -518,7 +492,6 @@ public class ModeloService {
         }
 
         existente.setFamilia(familiaDestino);
-        existente.setSubfamilia(subfamiliaDestino);
 
         if (dto.getActivo() != null) {
             existente.setActivo(dto.getActivo());
@@ -1029,44 +1002,17 @@ public class ModeloService {
         return dto;
     }
 
-    private boolean existeCodigoEnClasificacion(
-            Long familiaId, SubfamiliaModel subfamilia, String codigo, Long modeloId) {
-        if (subfamilia != null) {
-            return modeloId == null
-                    ? modeloRepository.existsBySubfamiliaIdAndCodigoIgnoreCase(subfamilia.getId(), codigo)
-                    : modeloRepository.existsBySubfamiliaIdAndCodigoIgnoreCaseAndIdNot(
-                            subfamilia.getId(), codigo, modeloId);
-        }
+    // El código y el nombre de un modelo son únicos dentro de su familia.
+    private boolean existeCodigoEnClasificacion(Long familiaId, String codigo, Long modeloId) {
         return modeloId == null
-                ? modeloRepository.existsByFamiliaIdAndSubfamiliaIsNullAndCodigoIgnoreCase(familiaId, codigo)
-                : modeloRepository.existsByFamiliaIdAndSubfamiliaIsNullAndCodigoIgnoreCaseAndIdNot(
-                        familiaId, codigo, modeloId);
+                ? modeloRepository.existsByFamiliaIdAndCodigoIgnoreCase(familiaId, codigo)
+                : modeloRepository.existsByFamiliaIdAndCodigoIgnoreCaseAndIdNot(familiaId, codigo, modeloId);
     }
 
-    private boolean existeNombreEnClasificacion(
-            Long familiaId, SubfamiliaModel subfamilia, String nombre, Long modeloId) {
-        if (subfamilia != null) {
-            return modeloId == null
-                    ? modeloRepository.existsBySubfamiliaIdAndNombreIgnoreCase(subfamilia.getId(), nombre)
-                    : modeloRepository.existsBySubfamiliaIdAndNombreIgnoreCaseAndIdNot(
-                            subfamilia.getId(), nombre, modeloId);
-        }
+    private boolean existeNombreEnClasificacion(Long familiaId, String nombre, Long modeloId) {
         return modeloId == null
-                ? modeloRepository.existsByFamiliaIdAndSubfamiliaIsNullAndNombreIgnoreCase(familiaId, nombre)
-                : modeloRepository.existsByFamiliaIdAndSubfamiliaIsNullAndNombreIgnoreCaseAndIdNot(
-                        familiaId, nombre, modeloId);
-    }
-
-    private SubfamiliaModel resolverSubfamilia(Long subfamiliaId, FamiliaModel familia) {
-        if (subfamiliaId == null) {
-            return null;
-        }
-        SubfamiliaModel subfamilia = subfamiliaRepository.findById(subfamiliaId)
-                .orElseThrow(() -> new NotFoundException("Subfamilia no encontrada con ID: " + subfamiliaId));
-        if (subfamilia.getFamilia() == null || !Objects.equals(subfamilia.getFamilia().getId(), familia.getId())) {
-            throw new BadRequestException("La subfamilia seleccionada no pertenece a la familia del modelo");
-        }
-        return subfamilia;
+                ? modeloRepository.existsByFamiliaIdAndNombreIgnoreCase(familiaId, nombre)
+                : modeloRepository.existsByFamiliaIdAndNombreIgnoreCaseAndIdNot(familiaId, nombre, modeloId);
     }
 
     private void sincronizarMateriales(ModeloModel modelo, List<Long> materialIds) {
@@ -1259,7 +1205,8 @@ public class ModeloService {
         Map<Long, String> nuevos = new HashMap<>();
         Set<Long> ids = productos.stream().map(ProductoModel::getId).collect(Collectors.toSet());
         for (ProductoModel producto : productos) {
-            String sku = ProductoService.formatoSku(modelo, producto.getNivel(), producto.getMaterial(), producto.getColor());
+            String sku = ProductoService.formatoSku(
+                    modelo, producto.getNivel(), producto.getMaterial(), producto.getColor(), producto.getSku());
             productoRepository.findBySkuIgnoreCase(sku)
                     .filter(otro -> !ids.contains(otro.getId()))
                     .ifPresent(otro -> { throw new BadRequestException("El SKU " + sku + " ya lo usa otro producto; no se puede reordenar"); });

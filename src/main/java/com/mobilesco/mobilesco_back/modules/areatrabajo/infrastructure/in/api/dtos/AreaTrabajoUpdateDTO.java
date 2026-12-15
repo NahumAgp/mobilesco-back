@@ -21,4 +21,7 @@ public class AreaTrabajoUpdateDTO {
     private String descripcion;
 
     private Boolean activo;
+    /** Empleado que registra los avances del área; vacío para que los registre cualquiera del área. */
+    private Long responsableEmpleadoId;
+    private Long suplenteEmpleadoId;
 }

@@ -3,6 +3,7 @@ package com.mobilesco.mobilesco_back.modules.areatrabajo.application.usecases;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -20,6 +21,9 @@ import com.mobilesco.mobilesco_back.modules.areatrabajo.domain.models.AreaTrabaj
 import com.mobilesco.mobilesco_back.modules.areatrabajo.infrastructure.in.api.dtos.AreaTrabajoCreateDTO;
 import com.mobilesco.mobilesco_back.modules.areatrabajo.infrastructure.in.api.dtos.AreaTrabajoResponseDTO;
 import com.mobilesco.mobilesco_back.modules.areatrabajo.infrastructure.in.api.dtos.AreaTrabajoUpdateDTO;
+import com.mobilesco.mobilesco_back.modules.areatrabajo.infrastructure.in.api.dtos.EmpleadoOpcionDTO;
+import com.mobilesco.mobilesco_back.modules.empleado.domain.models.EmpleadoModel;
+import com.mobilesco.mobilesco_back.modules.empleado.infrastructure.out.persistence.repositories.EmpleadoRepository;
 import com.mobilesco.mobilesco_back.modules.areatrabajo.infrastructure.out.persistence.repositories.AreaTrabajoRepository;
 import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.BadRequestException;
 import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.NotFoundException;
@@ -33,9 +37,11 @@ public class AreaTrabajoService {
     private static final String ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
     private final AreaTrabajoRepository areaTrabajoRepository;
+    private final EmpleadoRepository empleadoRepository;
 
-    public AreaTrabajoService(AreaTrabajoRepository areaTrabajoRepository) {
+    public AreaTrabajoService(AreaTrabajoRepository areaTrabajoRepository, EmpleadoRepository empleadoRepository) {
         this.areaTrabajoRepository = areaTrabajoRepository;
+        this.empleadoRepository = empleadoRepository;
     }
 
     @Transactional
@@ -88,16 +94,48 @@ public class AreaTrabajoService {
         if (dto.getActivo() != null) {
             area.setActivo(dto.getActivo());
         }
-
+        if (dto.getResponsableEmpleadoId() != null
+                && dto.getResponsableEmpleadoId().equals(dto.getSuplenteEmpleadoId())) {
+            throw new BadRequestException("El suplente debe ser otra persona.");
+        }
+        area.setResponsable(empleadoActivo(dto.getResponsableEmpleadoId(), area.getResponsable()));
+        area.setSuplente(empleadoActivo(dto.getSuplenteEmpleadoId(), area.getSuplente()));
         return map(areaTrabajoRepository.save(area));
     }
 
+    /** Empleados activos para elegir responsable y suplente. */
+    @Transactional
+    public List<EmpleadoOpcionDTO> listarEmpleadosActivos() {
+        return empleadoRepository.findByActivo(true).stream()
+                .map(EmpleadoOpcionDTO::de)
+                .sorted(Comparator.comparing(EmpleadoOpcionDTO::nombre, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    /** Un empleado dado de baja sólo se conserva si ya estaba asignado; no se puede asignar de nuevo. */
+    private EmpleadoModel empleadoActivo(Long empleadoId, EmpleadoModel actual) {
+        if (empleadoId == null) {
+            return null;
+        }
+        if (actual != null && empleadoId.equals(actual.getId())) {
+            return actual;
+        }
+        EmpleadoModel empleado = empleadoRepository.findById(empleadoId)
+                .orElseThrow(() -> new NotFoundException("Empleado no encontrado"));
+        if (!Boolean.TRUE.equals(empleado.getActivo())) {
+            throw new BadRequestException("El empleado elegido está dado de baja.");
+        }
+        return empleado;
+    }
+
+    @Transactional
     public AreaTrabajoResponseDTO obtenerPorId(Long id) {
         return areaTrabajoRepository.findById(id)
                 .map(this::map)
                 .orElseThrow(() -> new NotFoundException("Area de trabajo no encontrada"));
     }
 
+    @Transactional
     public List<AreaTrabajoResponseDTO> listar(Boolean soloActivas) {
         List<AreaTrabajoModel> areas = Boolean.TRUE.equals(soloActivas)
                 ? areaTrabajoRepository.findByActivoTrueOrderByNombreAsc()
@@ -106,6 +144,7 @@ public class AreaTrabajoService {
         return areas.stream().map(this::map).toList();
     }
 
+    @Transactional
     public PageResponseDTO<AreaTrabajoResponseDTO> listarPaginado(Boolean activo, String busqueda, Pageable pageable) {
         Page<AreaTrabajoResponseDTO> page = areaTrabajoRepository
                 .buscarPaginado(activo, normalizarFiltro(busqueda), pageable)
@@ -134,6 +173,14 @@ public class AreaTrabajoService {
         dto.setNombre(area.getNombre());
         dto.setDescripcion(area.getDescripcion());
         dto.setActivo(area.getActivo());
+        if (area.getResponsable() != null) {
+            dto.setResponsableId(area.getResponsable().getId());
+            dto.setResponsableNombre(EmpleadoOpcionDTO.nombreCompleto(area.getResponsable()));
+        }
+        if (area.getSuplente() != null) {
+            dto.setSuplenteId(area.getSuplente().getId());
+            dto.setSuplenteNombre(EmpleadoOpcionDTO.nombreCompleto(area.getSuplente()));
+        }
         dto.setFechaRegistro(area.getFechaRegistro());
         dto.setFechaActualizacion(area.getFechaActualizacion());
         return dto;

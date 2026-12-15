@@ -14,6 +14,8 @@ import com.mobilesco.mobilesco_back.modules.areatrabajo.domain.models.AreaTrabaj
 import com.mobilesco.mobilesco_back.modules.auth.domain.models.UsuarioModel;
 import com.mobilesco.mobilesco_back.modules.auth.infrastructure.out.persistence.repositories.UsuarioRepository;
 import com.mobilesco.mobilesco_back.modules.empleado.domain.models.EmpleadoModel;
+import com.mobilesco.mobilesco_back.modules.empleado.infrastructure.out.persistence.repositories.EmpleadoRepository;
+import com.mobilesco.mobilesco_back.modules.areatrabajo.infrastructure.out.persistence.repositories.AreaTrabajoRepository;
 import com.mobilesco.mobilesco_back.modules.ordenproduccion.domain.models.*;
 import com.mobilesco.mobilesco_back.modules.ordenproduccion.infrastructure.in.api.dtos.TrabajoAreaDTO;
 import com.mobilesco.mobilesco_back.modules.ordenproduccion.infrastructure.out.persistence.repositories.*;
@@ -27,11 +29,16 @@ class TrabajoAreaServiceTest {
     @Mock OrdenProduccionOperacionRepository operaciones;
     @Mock OrdenProduccionAvanceOperacionRepository avances;
     @Mock NotificacionService notificaciones;
+    @Mock AreaTrabajoRepository areasRepo;
+    @Mock EmpleadoRepository empleados;
     @InjectMocks TrabajoAreaService service;
+
+    private final EmpleadoModel soldador=EmpleadoModel.builder().id(30L).nombre("Luis").apellidoPaterno("Pérez").activo(true).build();
 
     private OrdenProduccionOperacionModel preparar() {
         var area=new AreaTrabajoModel(); area.setId(1L); area.setNombre("Herrería"); area.setActivo(true);
-        var empleado=EmpleadoModel.builder().areaTrabajo(area).activo(true).build();
+        var empleado=EmpleadoModel.builder().id(20L).areaTrabajo(area).activo(true).build();
+        lenient().when(empleados.findById(30L)).thenReturn(Optional.of(soldador));
         var usuario=new UsuarioModel(); usuario.setEmail("jefe@empresa.mx"); usuario.setEmpleado(empleado);
         lenient().when(usuarios.findByEmail("jefe@empresa.mx")).thenReturn(Optional.of(usuario));
         var orden=OrdenProduccionModel.builder().id(5L).folio("OP-5").estado(EstadoOrdenProduccion.LIBERADA)
@@ -55,7 +62,7 @@ class TrabajoAreaServiceTest {
         var avances=new java.util.ArrayList<TrabajoAreaDTO.Cantidad>();
         for(int i=0;i<operacionYCantidad.length;i+=2)
             avances.add(new TrabajoAreaDTO.Cantidad((Long)operacionYCantidad[i],new BigDecimal((String)operacionYCantidad[i+1])));
-        return new TrabajoAreaDTO.Registro(UUID.randomUUID().toString(),null,avances);
+        return new TrabajoAreaDTO.Registro(UUID.randomUUID().toString(),null,30L,avances);
     }
 
     private OrdenProduccionOperacionModel agregarPaso(OrdenProduccionOperacionModel actual,AreaTrabajoModel area) {
@@ -117,5 +124,49 @@ class TrabajoAreaServiceTest {
         assertThatThrownBy(()->service.registrar(registro(11L,"1"),"jefe@empresa.mx",false)).hasMessageContaining("no pertenece");
         assertThat(service.registrar(registro(11L,"1"),"supervisor@empresa.mx",true)).singleElement()
                 .satisfies(t->assertThat(t.cantidadCompletada()).isEqualByComparingTo("1"));
+    }
+
+    @Test void conResponsableSoloElRegistraLosAvancesDelArea() {
+        var actual=preparar();
+        var jefe=EmpleadoModel.builder().id(21L).activo(true).build();
+        actual.getAreaTrabajo().setResponsable(jefe);
+
+        assertThatThrownBy(()->service.registrar(registro(11L,"1"),"jefe@empresa.mx",false))
+                .isInstanceOf(ValidationException.class).hasMessageContaining("Sólo el responsable de Herrería");
+        when(operaciones.findTrabajoActivo(eq(false),eq(java.util.Set.of(1L)),any())).thenReturn(java.util.List.of(actual));
+        assertThat(service.listar("jefe@empresa.mx",false)).singleElement()
+                .satisfies(t->{ assertThat(t.propia()).isTrue(); assertThat(t.registrable()).isFalse(); });
+        verify(avances,never()).save(any());
+    }
+
+    @Test void elResponsableVeYRegistraElAreaASuCargoAunqueSeaDeOtra() {
+        var actual=preparar();
+        var otra=new AreaTrabajoModel(); otra.setId(9L); otra.setNombre("Pintura"); otra.setActivo(true);
+        actual.setAreaTrabajo(otra); actual.setAreaNombreSnapshot("Pintura");
+        when(areasRepo.findACargoDe(20L)).thenReturn(java.util.List.of(otra));
+        when(operaciones.findTrabajoActivo(eq(false),eq(java.util.Set.of(1L,9L)),any())).thenReturn(java.util.List.of(actual));
+
+        assertThat(service.listar("jefe@empresa.mx",false)).singleElement()
+                .satisfies(t->{ assertThat(t.propia()).isTrue(); assertThat(t.registrable()).isTrue(); });
+        assertThat(service.registrar(registro(11L,"1"),"jefe@empresa.mx",false)).singleElement()
+                .satisfies(t->assertThat(t.cantidadCompletada()).isEqualByComparingTo("1"));
+    }
+
+    @Test void guardaQuienHizoLasPiezasYQuienLasCapturo() {
+        preparar();
+        var guardado=ArgumentCaptor.forClass(OrdenProduccionAvanceOperacionModel.class);
+
+        service.registrar(registro(11L,"2"),"jefe@empresa.mx",false);
+
+        verify(avances).save(guardado.capture());
+        assertThat(guardado.getValue().getEmpleado()).isSameAs(soldador);
+        assertThat(guardado.getValue().getUsuario()).isEqualTo("jefe@empresa.mx");
+    }
+
+    @Test void noAceptaUnTrabajadorDadoDeBaja() {
+        preparar();
+        soldador.setActivo(false);
+        assertThatThrownBy(()->service.registrar(registro(11L,"1"),"jefe@empresa.mx",false))
+                .hasMessageContaining("trabajador activo");
     }
 }

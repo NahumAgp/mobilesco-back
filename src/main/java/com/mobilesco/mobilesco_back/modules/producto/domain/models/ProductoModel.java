@@ -67,7 +67,7 @@ public class ProductoModel {
     @Column(name = "descripcion_corta", length = 250)
     private String descripcionCorta;
 
-    // Relaciones con catálogos. La línea, familia y subfamilia se toman del modelo.
+    // Relaciones con catálogos. La línea y la familia se toman del modelo.
     @ManyToOne
     @JoinColumn(name = "producto_base_id")
     private ModeloModel modelo;

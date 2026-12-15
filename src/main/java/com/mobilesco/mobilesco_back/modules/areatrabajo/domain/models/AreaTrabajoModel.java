@@ -2,7 +2,11 @@ package com.mobilesco.mobilesco_back.modules.areatrabajo.domain.models;
 
 import java.time.LocalDateTime;
 
+import com.mobilesco.mobilesco_back.modules.empleado.domain.models.EmpleadoModel;
 import jakarta.persistence.Column;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -41,6 +45,15 @@ public class AreaTrabajoModel {
 
     @Column(nullable = false)
     private Boolean activo = true;
+
+    /** Registra los avances del área. Si no hay responsable ni suplente, los registra cualquiera del área. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "responsable_empleado_id")
+    private EmpleadoModel responsable;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "suplente_empleado_id")
+    private EmpleadoModel suplente;
 
     @Column(name = "fecha_registro", nullable = false)
     private LocalDateTime fechaRegistro;

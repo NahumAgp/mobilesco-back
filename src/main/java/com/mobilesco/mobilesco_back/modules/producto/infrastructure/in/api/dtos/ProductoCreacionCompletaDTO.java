@@ -24,9 +24,6 @@ public class ProductoCreacionCompletaDTO {
     private List<FamiliaBorradorDTO> familias = new ArrayList<>();
 
     @Valid
-    private List<SubfamiliaBorradorDTO> subfamilias = new ArrayList<>();
-
-    @Valid
     private ModeloBorradorDTO modelo;
 
     @Valid
@@ -62,18 +59,6 @@ public class ProductoCreacionCompletaDTO {
     }
 
     @Data
-    public static class SubfamiliaBorradorDTO {
-        @NotBlank(message = "La referencia temporal de la subfamilia es obligatoria")
-        private String ref;
-        @NotBlank(message = "El nombre de la subfamilia es obligatorio")
-        private String nombre;
-        private String codigo;
-        private String descripcion;
-        private Long familiaId;
-        private String familiaRef;
-    }
-
-    @Data
     public static class ModeloBorradorDTO {
         @NotBlank(message = "La referencia temporal del modelo es obligatoria")
         private String ref;
@@ -85,8 +70,6 @@ public class ProductoCreacionCompletaDTO {
         private Boolean activo = true;
         private Long familiaId;
         private String familiaRef;
-        private Long subfamiliaId;
-        private String subfamiliaRef;
         private List<Long> insumos = new ArrayList<>();
         private List<Long> operaciones = new ArrayList<>();
         @Valid

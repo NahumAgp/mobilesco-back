@@ -19,6 +19,14 @@ public interface ImagenRepository extends JpaRepository<ImagenModel, Long> {
     List<ImagenModel> findByProductoId(Long productoId);
     
     List<ImagenModel> findByProductoIdOrderByOrdenAsc(Long productoId);
+
+    /** [productoId, url] de todas las fotos de productos, la principal primero. */
+    @Query("""
+            SELECT i.producto.id, i.url FROM ImagenModel i
+            WHERE i.producto IS NOT NULL
+            ORDER BY i.esPrincipal DESC, i.orden ASC, i.id ASC
+            """)
+    List<Object[]> findUrlsPorProducto();
     
     Optional<ImagenModel> findByProductoIdAndEsPrincipalTrue(Long productoId);
 
@@ -28,4 +36,8 @@ public interface ImagenRepository extends JpaRepository<ImagenModel, Long> {
     void resetPrincipalFlag(@Param("productoId") Long productoId);
     
     long countByProductoId(Long productoId);
+
+    // Productos que tienen al menos una imagen (para saber que muebles pueden salir en la web publica).
+    @Query("SELECT DISTINCT i.producto.id FROM ImagenModel i WHERE i.producto IS NOT NULL")
+    List<Long> findProductoIdsConImagen();
 }
