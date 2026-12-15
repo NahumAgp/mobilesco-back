@@ -24,6 +24,14 @@ import jakarta.persistence.LockModeType;
 
 public interface ProductoRepository extends JpaRepository<ProductoModel, Long> {
 
+    /** [modeloId, productoId, sku] de los productos activos. */
+    @Query("""
+            SELECT p.modelo.id, p.id, p.sku FROM ProductoModel p
+            WHERE p.activo = true AND p.modelo IS NOT NULL
+            ORDER BY p.sku
+            """)
+    List<Object[]> findSkusActivosPorModelo();
+
     @Query("""
             SELECT DISTINCT p
             FROM ProductoModel p
