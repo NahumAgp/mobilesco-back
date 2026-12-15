@@ -68,6 +68,9 @@ public class ProductoResponseDTO {
     @JsonProperty("nombre_material")
     private String materialNombre;
 
+    /** Complementos del producto en el orden de sus tipos. */
+    private List<ProductoComplementoResponseDTO> complementos;
+
     private Boolean activo;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

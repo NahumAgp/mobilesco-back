@@ -7,6 +7,7 @@ import com.mobilesco.mobilesco_back.modules.color.infrastructure.in.api.dtos.Col
 import com.mobilesco.mobilesco_back.modules.linea.infrastructure.in.api.dtos.LineaCreateDTO;
 import com.mobilesco.mobilesco_back.modules.material.infrastructure.in.api.dtos.MaterialCreateDTO;
 import com.mobilesco.mobilesco_back.modules.modelo.infrastructure.in.api.dtos.ModeloCategoriaDTO;
+import com.mobilesco.mobilesco_back.modules.complemento.infrastructure.in.api.dtos.ComplementoModeloRequestDTO;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -34,6 +35,10 @@ public class ProductoCreacionCompletaDTO {
 
     @Valid
     private List<ColorBorradorDTO> colores = new ArrayList<>();
+
+    /** Modelos de complemento nuevos (su tipo ya existe). */
+    @Valid
+    private List<ComplementoBorradorDTO> complementos = new ArrayList<>();
 
     @Valid
     @NotEmpty(message = "Debe incluir al menos un producto")
@@ -100,6 +105,22 @@ public class ProductoCreacionCompletaDTO {
     }
 
     @Data
+    @EqualsAndHashCode(callSuper = true)
+    public static class ComplementoBorradorDTO extends ComplementoModeloRequestDTO {
+        @NotBlank(message = "La referencia temporal del complemento es obligatoria")
+        private String ref;
+    }
+
+    /** Complemento de una variante: modelo (existente o nuevo) y color (existente o nuevo). */
+    @Data
+    public static class ComplementoVarianteDTO {
+        private Long complementoId;
+        private String complementoRef;
+        private Long colorId;
+        private String colorRef;
+    }
+
+    @Data
     public static class VarianteBorradorDTO {
         @NotBlank(message = "La referencia del producto es obligatoria")
         private String clientRef;
@@ -122,5 +143,7 @@ public class ProductoCreacionCompletaDTO {
         private String materialRef;
         private Long colorId;
         private String colorRef;
+        @Valid
+        private List<ComplementoVarianteDTO> complementos = new ArrayList<>();
     }
 }

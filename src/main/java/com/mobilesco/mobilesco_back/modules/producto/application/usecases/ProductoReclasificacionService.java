@@ -176,7 +176,8 @@ public class ProductoReclasificacionService {
                     producto.getSku(),
                     esProductoEditado ? contexto.nivel() : producto.getNivel(),
                     esProductoEditado ? contexto.material() : producto.getMaterial(),
-                    esProductoEditado ? contexto.color() : producto.getColor());
+                    esProductoEditado ? contexto.color() : producto.getColor())
+                    + ProductoService.sufijoComplementos(producto.getComplementos());
             cambios.add(CambioSkuDTO.builder()
                     .productoId(producto.getId())
                     .nombre(producto.getNombre())

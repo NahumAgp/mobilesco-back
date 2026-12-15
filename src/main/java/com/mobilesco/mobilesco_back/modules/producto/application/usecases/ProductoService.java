@@ -36,6 +36,11 @@ import com.mobilesco.mobilesco_back.modules.color.domain.models.ColorModel;
 import com.mobilesco.mobilesco_back.modules.familia.domain.models.FamiliaModel;
 import com.mobilesco.mobilesco_back.modules.linea.domain.models.LineaModel;
 import com.mobilesco.mobilesco_back.modules.material.domain.models.MaterialModel;
+import com.mobilesco.mobilesco_back.modules.complemento.domain.models.ComplementoModeloModel;
+import com.mobilesco.mobilesco_back.modules.complemento.domain.models.ProductoComplementoModel;
+import com.mobilesco.mobilesco_back.modules.complemento.infrastructure.out.persistence.repositories.ComplementoModeloRepository;
+import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ComplementoElegidoDTO;
+import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ProductoComplementoResponseDTO;
 import com.mobilesco.mobilesco_back.modules.nivel.domain.models.NivelModel;
 import com.mobilesco.mobilesco_back.modules.producto.domain.models.ProductoInsumoModel;
 import com.mobilesco.mobilesco_back.modules.color.infrastructure.out.persistence.repositories.ColorRepository;
@@ -70,6 +75,7 @@ public class ProductoService {
     private final NivelRepository nivelRepository;
     private final ColorRepository colorRepository;
     private final MaterialRepository materialRepository;
+    private final ComplementoModeloRepository complementoModeloRepository;
     private final ProductoInsumoRepository productoInsumoRepository;
     private final ProductoOperacionRepository productoOperacionRepository;
     private final ImagenService imagenService;
@@ -83,6 +89,7 @@ public class ProductoService {
             NivelRepository nivelRepository,
             ColorRepository colorRepository,
             MaterialRepository materialRepository,
+            ComplementoModeloRepository complementoModeloRepository,
             ProductoInsumoRepository productoInsumoRepository,
             ProductoOperacionRepository productoOperacionRepository,
             ImagenService imagenService,
@@ -94,6 +101,7 @@ public class ProductoService {
         this.nivelRepository = nivelRepository;
         this.colorRepository = colorRepository;
         this.materialRepository = materialRepository;
+        this.complementoModeloRepository = complementoModeloRepository;
         this.productoInsumoRepository = productoInsumoRepository;
         this.productoOperacionRepository = productoOperacionRepository;
         this.imagenService = imagenService;
@@ -117,7 +125,9 @@ public class ProductoService {
         MaterialModel material = materialRepository.findById(dto.getMaterialId())
                 .orElseThrow(() -> new ResourceNotFoundException("Material no encontrado"));
 
-        String skuGenerado = generarSkuProducto(modelo, nivel, material, color);
+        List<ProductoComplementoModel> complementos = construirComplementos(dto.getComplementos());
+
+        String skuGenerado = generarSkuProducto(modelo, nivel, material, color) + sufijoComplementos(complementos);
         if (productoRepository.existsBySkuIgnoreCase(skuGenerado)) {
             throw new ValidationException("Ya existe un producto con SKU: " + skuGenerado);
         }
@@ -139,6 +149,9 @@ public class ProductoService {
                 .color(color)
                 .activo(dto.getActivo() == null || Boolean.TRUE.equals(dto.getActivo()))
                 .build();
+
+        complementos.forEach(complemento -> complemento.setProducto(producto));
+        producto.getComplementos().addAll(complementos);
 
         ProductoModel saved = productoRepository.save(producto);
         productoPlantillaModeloService.aplicarAProducto(saved);
@@ -221,17 +234,25 @@ public class ProductoService {
                     "Modelo, categoría, material y color son obligatorios para calcular el SKU.");
         }
 
+        // Sin complementos en la solicitud se conservan los que tiene el producto.
+        List<ProductoComplementoModel> complementos = dto.getComplementos() == null
+                ? producto.getComplementos()
+                : construirComplementos(dto.getComplementos());
+        boolean cambianComplementos = !firmaComplementos(complementos).equals(firmaComplementos(producto.getComplementos()));
+
         boolean cambioClasificacion = !Objects.equals(id(producto.getModelo()), id(modelo))
                 || !Objects.equals(id(producto.getNivel()), id(nivel))
                 || !Objects.equals(id(producto.getMaterial()), id(material))
-                || !Objects.equals(id(producto.getColor()), id(color));
+                || !Objects.equals(id(producto.getColor()), id(color))
+                || cambianComplementos;
         if (cambioClasificacion
                 && cotizacionRepository.existsByProductoIdsInCotizaciones(List.of(producto.getId()))) {
             throw new ValidationException(
                     "No se puede cambiar la clasificación porque el producto ya aparece en cotizaciones.");
         }
 
-        String skuGenerado = generarSkuProducto(modelo, nivel, material, color);
+        String skuGenerado = formatoSku(modelo, nivel, material, color, producto.getSku())
+                + sufijoComplementos(complementos);
         if (!producto.getSku().equalsIgnoreCase(skuGenerado)
                 && productoRepository.existsBySkuIgnoreCase(skuGenerado)) {
             throw new ValidationException("Ya existe un producto con SKU: " + skuGenerado);
@@ -241,6 +262,13 @@ public class ProductoService {
         producto.setNivel(nivel);
         producto.setColor(color);
         producto.setMaterial(material);
+        if (cambianComplementos) {
+            // Se quitan antes de agregar: hay un único por producto y tipo.
+            producto.getComplementos().clear();
+            productoRepository.saveAndFlush(producto);
+            complementos.forEach(complemento -> complemento.setProducto(producto));
+            producto.getComplementos().addAll(complementos);
+        }
         producto.setSku(skuGenerado);
         producto.setNombre(dto.getNombre());
         producto.setDescripcion(dto.getDescripcion());
@@ -562,6 +590,19 @@ public class ProductoService {
         response.setColorHex(producto.getColor() != null ? producto.getColor().getHex() : null);
         response.setMaterialId(producto.getMaterial() != null ? producto.getMaterial().getId() : null);
         response.setMaterialNombre(producto.getMaterial() != null ? producto.getMaterial().getNombre() : null);
+        response.setComplementos(ordenarComplementos(producto.getComplementos()).stream()
+                .map(item -> ProductoComplementoResponseDTO.builder()
+                        .tipoId(item.getTipo().getId())
+                        .tipoNombre(item.getTipo().getNombre())
+                        .complementoId(item.getModelo().getId())
+                        .complementoCodigo(item.getModelo().getCodigo())
+                        .complementoNombre(item.getModelo().getNombre())
+                        .colorId(item.getColor().getId())
+                        .colorCodigo(item.getColor().getCodigo())
+                        .colorNombre(item.getColor().getNombre())
+                        .colorHex(item.getColor().getHex())
+                        .build())
+                .toList());
         response.setActivo(producto.getActivo());
         response.setCreatedAt(producto.getCreatedAt());
         response.setUpdatedAt(producto.getUpdatedAt());
@@ -1081,6 +1122,62 @@ public class ProductoService {
         }
         String anterior = lineaFamilia + letraAnterior.trim() + modeloCodigo;
         return skuActual.toUpperCase(Locale.ROOT).startsWith((anterior + "-").toUpperCase(Locale.ROOT)) ? anterior : nueva;
+    }
+
+    /**
+     * Bloque de complementos al final del SKU: -MODELO-COLOR por cada uno, en el orden de sus tipos
+     * (p. ej. -GF-NAT-AC-NE). Vacío si no lleva, así los SKU de los productos sin complementos no cambian.
+     */
+    public static String sufijoComplementos(List<ProductoComplementoModel> complementos) {
+        StringBuilder sufijo = new StringBuilder();
+        for (ProductoComplementoModel item : ordenarComplementos(complementos)) {
+            if (item.getModelo() == null || item.getColor() == null
+                    || item.getModelo().getCodigo() == null || item.getColor().getCodigo() == null) {
+                throw new ValidationException("Faltan códigos de un complemento para generar el sku del producto");
+            }
+            sufijo.append('-').append(item.getModelo().getCodigo()).append('-').append(item.getColor().getCodigo());
+        }
+        return sufijo.toString().toUpperCase(Locale.ROOT);
+    }
+
+    /** Complementos en el orden de sus tipos (orden y luego id). */
+    public static List<ProductoComplementoModel> ordenarComplementos(List<ProductoComplementoModel> complementos) {
+        if (complementos == null) return List.of();
+        return complementos.stream()
+                .sorted(java.util.Comparator
+                        .comparing((ProductoComplementoModel item) -> item.getTipo().getOrden() == null ? 0 : item.getTipo().getOrden())
+                        .thenComparing(item -> item.getTipo().getId() == null ? 0L : item.getTipo().getId()))
+                .toList();
+    }
+
+    private String firmaComplementos(List<ProductoComplementoModel> complementos) {
+        return ordenarComplementos(complementos).stream()
+                .map(item -> item.getModelo().getId() + ":" + item.getColor().getId())
+                .reduce("", (a, b) -> a + "|" + b);
+    }
+
+    private List<ProductoComplementoModel> construirComplementos(List<ComplementoElegidoDTO> elegidos) {
+        List<ProductoComplementoModel> resultado = new ArrayList<>();
+        if (elegidos == null) return resultado;
+        Set<Long> tipos = new java.util.HashSet<>();
+        for (ComplementoElegidoDTO elegido : elegidos) {
+            if (elegido == null || elegido.getComplementoId() == null || elegido.getColorId() == null) {
+                throw new ValidationException("Cada complemento necesita su modelo y su color.");
+            }
+            ComplementoModeloModel complemento = complementoModeloRepository.findById(elegido.getComplementoId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Complemento no encontrado"));
+            if (!tipos.add(complemento.getTipo().getId())) {
+                throw new ValidationException("Un producto sólo lleva un complemento de tipo " + complemento.getTipo().getNombre() + ".");
+            }
+            ColorModel color = colorRepository.findById(elegido.getColorId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Color del complemento no encontrado"));
+            resultado.add(ProductoComplementoModel.builder()
+                    .tipo(complemento.getTipo())
+                    .modelo(complemento)
+                    .color(color)
+                    .build());
+        }
+        return resultado;
     }
 
     private Long id(ModeloModel item) {

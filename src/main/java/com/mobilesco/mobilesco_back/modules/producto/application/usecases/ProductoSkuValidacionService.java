@@ -159,6 +159,10 @@ public class ProductoSkuValidacionService {
                     + "-" + codigo(producto.getNivel().getCodigo(), "categoría")
                     + "-" + codigo(producto.getMaterial().getCodigo(), "material")
                     + "-" + codigo(producto.getColor().getCodigo(), "color");
+            for (var complemento : ProductoService.ordenarComplementos(producto.getComplementos())) {
+                sku += "-" + codigo(complemento.getModelo().getCodigo(), "complemento")
+                        + "-" + codigo(complemento.getColor().getCodigo(), "color de complemento");
+            }
             if (sku.length() > 50) return error("El SKU calculado supera los 50 caracteres.");
             return new ResultadoSku(sku, null);
         } catch (IllegalArgumentException ex) {

@@ -52,6 +52,7 @@ class ProductoCreacionCompletaServiceTest {
     private MaterialUseCase materialService;
     private ColorUseCase colorService;
     private ProductoService productoService;
+    private com.mobilesco.mobilesco_back.modules.complemento.application.usecases.ComplementoService paletaService;
     private ProductoCreacionCompletaService service;
 
     @BeforeEach
@@ -63,6 +64,7 @@ class ProductoCreacionCompletaServiceTest {
         materialService = mock(MaterialUseCase.class);
         colorService = mock(ColorUseCase.class);
         productoService = mock(ProductoService.class);
+        paletaService = mock(com.mobilesco.mobilesco_back.modules.complemento.application.usecases.ComplementoService.class);
         service = new ProductoCreacionCompletaService(
                 lineaService,
                 familiaService,
@@ -70,7 +72,8 @@ class ProductoCreacionCompletaServiceTest {
                 nivelService,
                 materialService,
                 colorService,
-                productoService);
+                productoService,
+                paletaService);
     }
 
     @Test
@@ -165,6 +168,41 @@ class ProductoCreacionCompletaServiceTest {
         verify(modeloService, never()).crear(any());
         verify(nivelService).crear(any());
         verify(productoService).crear(any());
+    }
+
+    @Test
+    void creaComplementoNuevoYPoneVariosComplementosEnElProducto() {
+        ProductoCreacionCompletaDTO request = new ProductoCreacionCompletaDTO();
+        ProductoCreacionCompletaDTO.ComplementoBorradorDTO nuevo = new ProductoCreacionCompletaDTO.ComplementoBorradorDTO();
+        nuevo.setRef("comp-ref");
+        nuevo.setTipoId(1L);
+        nuevo.setNombre("Gota formaica");
+        request.setComplementos(List.of(nuevo));
+        VarianteBorradorDTO conComplementos = variante("var-comp");
+        ProductoCreacionCompletaDTO.ComplementoVarianteDTO paleta = new ProductoCreacionCompletaDTO.ComplementoVarianteDTO();
+        paleta.setComplementoRef("comp-ref");
+        paleta.setColorId(9L);
+        ProductoCreacionCompletaDTO.ComplementoVarianteDTO asiento = new ProductoCreacionCompletaDTO.ComplementoVarianteDTO();
+        asiento.setComplementoId(81L);
+        asiento.setColorId(5L);
+        conComplementos.setComplementos(List.of(paleta, asiento));
+        request.setVariantes(List.of(conComplementos, variante("var-sin")));
+
+        when(paletaService.crearModelo(any())).thenReturn(
+                com.mobilesco.mobilesco_back.modules.complemento.infrastructure.in.api.dtos.ComplementoModeloResponseDTO.builder().id(80L).build());
+        when(productoService.crear(any())).thenReturn(producto(70L), producto(71L));
+        when(modeloService.obtenerPorId(1L)).thenReturn(modeloRespuesta(1L));
+
+        service.crear(request);
+
+        ArgumentCaptor<ProductoCreateDTO> captor = ArgumentCaptor.forClass(ProductoCreateDTO.class);
+        verify(productoService, times(2)).crear(captor.capture());
+        var elegidos = captor.getAllValues().get(0).getComplementos();
+        assertEquals(2, elegidos.size());
+        assertEquals(80L, elegidos.get(0).getComplementoId());
+        assertEquals(9L, elegidos.get(0).getColorId());
+        assertEquals(81L, elegidos.get(1).getComplementoId());
+        assertTrue(captor.getAllValues().get(1).getComplementos().isEmpty());
     }
 
     private ProductoCreacionCompletaDTO requestConDosVariantes() {

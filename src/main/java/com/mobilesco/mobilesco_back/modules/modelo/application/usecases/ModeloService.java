@@ -1206,7 +1206,8 @@ public class ModeloService {
         Set<Long> ids = productos.stream().map(ProductoModel::getId).collect(Collectors.toSet());
         for (ProductoModel producto : productos) {
             String sku = ProductoService.formatoSku(
-                    modelo, producto.getNivel(), producto.getMaterial(), producto.getColor(), producto.getSku());
+                    modelo, producto.getNivel(), producto.getMaterial(), producto.getColor(), producto.getSku())
+                    + ProductoService.sufijoComplementos(producto.getComplementos());
             productoRepository.findBySkuIgnoreCase(sku)
                     .filter(otro -> !ids.contains(otro.getId()))
                     .ifPresent(otro -> { throw new BadRequestException("El SKU " + sku + " ya lo usa otro producto; no se puede reordenar"); });

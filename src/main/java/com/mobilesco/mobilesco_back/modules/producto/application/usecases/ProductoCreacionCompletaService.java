@@ -27,6 +27,9 @@ import com.mobilesco.mobilesco_back.modules.modelo.infrastructure.in.api.dtos.Mo
 import com.mobilesco.mobilesco_back.modules.nivel.application.usecases.NivelService;
 import com.mobilesco.mobilesco_back.modules.nivel.infrastructure.in.api.dtos.NivelCreateDTO;
 import com.mobilesco.mobilesco_back.modules.nivel.infrastructure.in.api.dtos.NivelResponseDTO;
+import com.mobilesco.mobilesco_back.modules.complemento.application.usecases.ComplementoService;
+import com.mobilesco.mobilesco_back.modules.complemento.infrastructure.in.api.dtos.ComplementoModeloResponseDTO;
+import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ComplementoElegidoDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ProductoCreateDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ProductoCreacionCompletaDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ProductoCreacionCompletaDTO.CategoriaBorradorDTO;
@@ -46,6 +49,7 @@ public class ProductoCreacionCompletaService {
     private final MaterialUseCase materialService;
     private final ColorUseCase colorService;
     private final ProductoService productoService;
+    private final ComplementoService complementoService;
 
     public ProductoCreacionCompletaService(
             LineaService lineaService,
@@ -54,7 +58,8 @@ public class ProductoCreacionCompletaService {
             NivelService nivelService,
             MaterialUseCase materialService,
             ColorUseCase colorService,
-            ProductoService productoService) {
+            ProductoService productoService,
+            ComplementoService complementoService) {
         this.lineaService = lineaService;
         this.familiaService = familiaService;
         this.modeloService = modeloService;
@@ -62,6 +67,7 @@ public class ProductoCreacionCompletaService {
         this.materialService = materialService;
         this.colorService = colorService;
         this.productoService = productoService;
+        this.complementoService = complementoService;
     }
 
     @Transactional
@@ -72,6 +78,7 @@ public class ProductoCreacionCompletaService {
         Map<String, Long> categorias = new HashMap<>();
         Map<String, Long> materiales = new HashMap<>();
         Map<String, Long> colores = new HashMap<>();
+        Map<String, Long> complementos = new HashMap<>();
 
         dto.getLineas().forEach(borrador -> {
             LineaResponseDTO creada = lineaService.crear(borrador);
@@ -134,6 +141,11 @@ public class ProductoCreacionCompletaService {
             registrarRef(colores, borrador.getRef(), creado.getId(), "color");
         });
 
+        dto.getComplementos().forEach(borrador -> {
+            ComplementoModeloResponseDTO creado = complementoService.crearModelo(borrador);
+            registrarRef(complementos, borrador.getRef(), creado.getId(), "complemento");
+        });
+
         List<ProductoCreadoDTO> productos = new ArrayList<>();
         Map<Long, Set<Long>> materialesPorModelo = new LinkedHashMap<>();
         for (VarianteBorradorDTO borrador : dto.getVariantes()) {
@@ -152,6 +164,13 @@ public class ProductoCreacionCompletaService {
             payload.setNivelId(resolverId(borrador.getCategoriaId(), borrador.getCategoriaRef(), categorias, "categoria"));
             payload.setMaterialId(resolverId(borrador.getMaterialId(), borrador.getMaterialRef(), materiales, "material"));
             payload.setColorId(resolverId(borrador.getColorId(), borrador.getColorRef(), colores, "color"));
+            if (borrador.getComplementos() != null) {
+                payload.setComplementos(borrador.getComplementos().stream()
+                        .map(item -> new ComplementoElegidoDTO(
+                                resolverId(item.getComplementoId(), item.getComplementoRef(), complementos, "complemento"),
+                                resolverId(item.getColorId(), item.getColorRef(), colores, "color de complemento")))
+                        .toList());
+            }
 
             ProductoResponseDTO creado = productoService.crear(payload);
             productos.add(new ProductoCreadoDTO(borrador.getClientRef(), creado));
