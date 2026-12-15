@@ -49,22 +49,20 @@ public class CatalogoPublicoController {
     @GetMapping("/modelos")
     public ResponseEntity<List<ModeloCatalogoPublicoDTO>> listarModelos(
             @RequestParam(required = false) Long familiaId,
-            @RequestParam(required = false) Long subfamiliaId,
             @RequestParam(required = false) Long colorId,
             @RequestParam(required = false) Long tamanoId,
             @RequestParam(defaultValue = "false") boolean incluirSinImagen) {
         // La web solo muestra muebles con foto; el catalogo interno del ERP pide incluirSinImagen=true.
         return ResponseEntity.ok(productoService.listarCatalogoPublico(
-                familiaId, subfamiliaId, colorId, tamanoId, !incluirSinImagen));
+                familiaId, colorId, tamanoId, !incluirSinImagen));
     }
 
-    @Operation(summary = "Facetas del catalogo publico (subfamilias, colores y tamanos con conteo de muebles)")
+    @Operation(summary = "Facetas del catalogo publico (colores y tamanos con conteo de muebles)")
     @GetMapping("/facetas")
     public ResponseEntity<CatalogoFacetasDTO> obtenerFacetas(
             @RequestParam(required = false) Long familiaId,
-            @RequestParam(required = false) Long subfamiliaId,
             @RequestParam(defaultValue = "false") boolean incluirSinImagen) {
-        return ResponseEntity.ok(productoService.obtenerFacetasPublicas(familiaId, subfamiliaId, !incluirSinImagen));
+        return ResponseEntity.ok(productoService.obtenerFacetasPublicas(familiaId, !incluirSinImagen));
     }
 
     @Operation(summary = "Ficha publica del mueble (modelo) con sus variantes activas")

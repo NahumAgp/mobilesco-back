@@ -12,8 +12,6 @@ public class ProductoReclasificacionRequestDTO {
     @NotNull(message = "La familia es obligatoria")
     private Long familiaId;
 
-    private Long subfamiliaId;
-
     @NotNull(message = "El modelo es obligatorio")
     private Long modeloId;
 

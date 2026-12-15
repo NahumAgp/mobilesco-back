@@ -199,7 +199,7 @@ public class ProductoController {
         return ResponseEntity.ok(productoService.actualizar(id, dto));
     }
 
-    @Operation(summary = "Previsualizar el cambio de línea, familia o subfamilia del modelo")
+    @Operation(summary = "Previsualizar el cambio de línea o familia del modelo")
     @PostMapping("/{id}/reclasificacion/preview")
     public ResponseEntity<ProductoReclasificacionResponseDTO> previsualizarReclasificacion(
             @PathVariable Long id,
@@ -207,7 +207,7 @@ public class ProductoController {
         return ResponseEntity.ok(productoReclasificacionService.previsualizar(id, request));
     }
 
-    @Operation(summary = "Aplicar el cambio de línea, familia o subfamilia y recalcular los SKUs")
+    @Operation(summary = "Aplicar el cambio de línea o familia y recalcular los SKUs")
     @PutMapping("/{id}/reclasificacion")
     public ResponseEntity<ProductoReclasificacionResponseDTO> aplicarReclasificacion(
             @PathVariable Long id,

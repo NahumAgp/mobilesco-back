@@ -7,4 +7,4 @@ import java.util.List;
  * cualquiera de sus productos, con una foto para reconocerlo.
  */
 public record ModeloBuscadorDTO(Long id, String codigo, String nombre, String lineaNombre, String familiaNombre,
-        String subfamiliaNombre, String urlImagen, List<String> skus) {}
+        String urlImagen, List<String> skus) {}
