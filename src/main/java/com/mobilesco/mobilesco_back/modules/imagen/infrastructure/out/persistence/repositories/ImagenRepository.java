@@ -19,6 +19,14 @@ public interface ImagenRepository extends JpaRepository<ImagenModel, Long> {
     List<ImagenModel> findByProductoId(Long productoId);
     
     List<ImagenModel> findByProductoIdOrderByOrdenAsc(Long productoId);
+
+    /** [productoId, url] de todas las fotos de productos, la principal primero. */
+    @Query("""
+            SELECT i.producto.id, i.url FROM ImagenModel i
+            WHERE i.producto IS NOT NULL
+            ORDER BY i.esPrincipal DESC, i.orden ASC, i.id ASC
+            """)
+    List<Object[]> findUrlsPorProducto();
     
     Optional<ImagenModel> findByProductoIdAndEsPrincipalTrue(Long productoId);
 
