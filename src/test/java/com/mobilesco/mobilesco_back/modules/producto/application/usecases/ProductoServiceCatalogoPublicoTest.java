@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -255,6 +256,39 @@ class ProductoServiceCatalogoPublicoTest {
         // pero colores/tamanos si se acotan a la subfamilia 7 (solo el ropero Monarca)
         assertEquals(1, facetas.getColores().size());
         assertEquals(1L, facetas.getColores().get(0).getId());
+    }
+
+    @Test
+    void laWebSoloMuestraMueblesConFotoDelModeloODeUnaVariante() {
+        ropero.setUrlImagen("/uploads/modelos/ropero.webp");
+        when(modeloRepository.findByActivo(true)).thenReturn(List.of(ropero, roperoDos, sala));
+        when(productoRepository.findByActivoTrue()).thenReturn(List.of(
+                variante(100L, ropero, negro, chico),
+                variante(101L, roperoDos, blanco, grande),
+                variante(102L, sala, negro, grande)));
+        when(imagenService.idsDeProductosConImagen()).thenReturn(Set.of(101L));
+
+        List<Long> web = service.listarCatalogoPublico(null, null, null, null, true)
+                .stream().map(ModeloCatalogoPublicoDTO::getModeloId).toList();
+        List<Long> erp = service.listarCatalogoPublico(null, null, null, null, false)
+                .stream().map(ModeloCatalogoPublicoDTO::getModeloId).toList();
+
+        assertEquals(List.of(10L, 11L), web);
+        assertEquals(List.of(10L, 11L, 12L), erp);
+    }
+
+    @Test
+    void facetasDeLaWebNoCuentanMueblesSinFoto() {
+        when(modeloRepository.findByActivo(true)).thenReturn(List.of(ropero, roperoDos));
+        when(productoRepository.findByActivoTrue()).thenReturn(List.of(
+                variante(100L, ropero, negro, chico),
+                variante(101L, roperoDos, blanco, grande)));
+        when(imagenService.idsDeProductosConImagen()).thenReturn(Set.of(100L));
+
+        CatalogoFacetasDTO facetas = service.obtenerFacetasPublicas(null, null, true);
+
+        assertEquals(List.of(1L), facetas.getColores().stream().map(CatalogoFacetasDTO.ColorFacetaDTO::getId).toList());
+        assertEquals(List.of(7L), facetas.getSubfamilias().stream().map(CatalogoFacetasDTO.SubfamiliaFacetaDTO::getId).toList());
     }
 
     private FamiliaModel familia(Long id, String nombre) {

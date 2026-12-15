@@ -91,6 +91,8 @@ public class ProductoController {
             @RequestParam(required = false) Long modeloId,
             @RequestParam(required = false) Long nivelId,
             @RequestParam(required = false) Long colorId,
+            @RequestParam(required = false) Long familiaId,
+            @RequestParam(required = false) Long lineaId,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false, defaultValue = "10") Integer size,
             @RequestParam(required = false, defaultValue = "sku") String sortBy,
@@ -105,6 +107,8 @@ public class ProductoController {
                     modeloId,
                     nivelId,
                     colorId,
+                    familiaId,
+                    lineaId,
                     pageable));
         }
         return ResponseEntity.ok(productoService.obtenerTodosCompletos());
