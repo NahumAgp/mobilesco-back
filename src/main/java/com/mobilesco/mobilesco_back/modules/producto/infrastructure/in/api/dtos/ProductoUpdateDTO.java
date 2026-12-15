@@ -56,6 +56,10 @@ public class ProductoUpdateDTO {
     @JsonProperty("id_material")
     private Long materialId;
 
+    /** Complementos (paleta, asiento...): uno por tipo, con modelo y color. Null conserva los actuales; una lista vacía los quita. */
+    @jakarta.validation.Valid
+    private java.util.List<ComplementoElegidoDTO> complementos;
+
     private Boolean activo;
 
     public String getSku() {

@@ -14,6 +14,8 @@ import java.util.List;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import org.hibernate.annotations.BatchSize;
 import jakarta.persistence.ForeignKey;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -36,6 +38,7 @@ import com.mobilesco.mobilesco_back.modules.material.domain.models.MaterialModel
 import com.mobilesco.mobilesco_back.modules.modelo.domain.models.ModeloModel;
 import com.mobilesco.mobilesco_back.modules.imagen.domain.models.ImagenModel;
 import com.mobilesco.mobilesco_back.modules.nivel.domain.models.NivelModel;
+import com.mobilesco.mobilesco_back.modules.complemento.domain.models.ProductoComplementoModel;
 
 @Entity
 @Table(
@@ -67,7 +70,7 @@ public class ProductoModel {
     @Column(name = "descripcion_corta", length = 250)
     private String descripcionCorta;
 
-    // Relaciones con catálogos. La línea, familia y subfamilia se toman del modelo.
+    // Relaciones con catálogos. La línea y la familia se toman del modelo.
     @ManyToOne
     @JoinColumn(name = "producto_base_id")
     private ModeloModel modelo;
@@ -134,6 +137,13 @@ public class ProductoModel {
     @OneToMany(mappedBy = "producto", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<ImagenModel> imagenes = new ArrayList<>();
+
+    // Complementos que lleva (paleta, asiento, respaldo...): uno por tipo, con su modelo y color.
+    // Se cargan siempre porque forman parte del SKU y del nombre.
+    @OneToMany(mappedBy = "producto", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @BatchSize(size = 100)
+    @Builder.Default
+    private List<ProductoComplementoModel> complementos = new ArrayList<>();
 
     @PrePersist
     protected void prePersist() {

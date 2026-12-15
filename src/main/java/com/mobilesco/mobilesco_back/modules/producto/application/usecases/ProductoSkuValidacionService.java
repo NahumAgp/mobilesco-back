@@ -141,11 +141,6 @@ public class ProductoSkuValidacionService {
         FamiliaModel familia = modelo.getFamilia();
         if (familia == null) return error("El modelo no tiene familia.");
         if (familia.getLinea() == null) return error("La familia no tiene línea.");
-        if (modelo.getSubfamilia() != null
-                && (modelo.getSubfamilia().getFamilia() == null
-                    || !Objects.equals(modelo.getSubfamilia().getFamilia().getId(), familia.getId()))) {
-            return error("La subfamilia del modelo no pertenece a su familia.");
-        }
         if (producto.getNivel() == null) return error("El producto no tiene categoría.");
         if (producto.getNivel().getModelo() == null
                 || !Objects.equals(producto.getNivel().getModelo().getId(), modelo.getId())) {
@@ -155,16 +150,19 @@ public class ProductoSkuValidacionService {
         if (producto.getColor() == null) return error("El producto no tiene color.");
 
         try {
-            String subfamilia = modelo.getSubfamilia() == null
-                    ? ""
-                    : codigo(modelo.getSubfamilia().getCodigo(), "subfamilia");
-            String sku = codigo(familia.getLinea().getCodigo(), "línea")
-                    + codigo(familia.getCodigo(), "familia")
-                    + subfamilia
-                    + codigo(modelo.getCodigo(), "modelo")
+            // Un SKU con la letra de la subfamilia que tuvo el modelo (anterior a V47) también es correcto.
+            String sku = ProductoService.raizSku(
+                            codigo(familia.getLinea().getCodigo(), "línea") + codigo(familia.getCodigo(), "familia"),
+                            codigo(modelo.getCodigo(), "modelo"),
+                            modelo.getSkuSubfamiliaAnterior(),
+                            producto.getSku())
                     + "-" + codigo(producto.getNivel().getCodigo(), "categoría")
                     + "-" + codigo(producto.getMaterial().getCodigo(), "material")
                     + "-" + codigo(producto.getColor().getCodigo(), "color");
+            for (var complemento : ProductoService.ordenarComplementos(producto.getComplementos())) {
+                sku += "-" + codigo(complemento.getModelo().getCodigo(), "complemento")
+                        + "-" + codigo(complemento.getColor().getCodigo(), "color de complemento");
+            }
             if (sku.length() > 50) return error("El SKU calculado supera los 50 caracteres.");
             return new ResultadoSku(sku, null);
         } catch (IllegalArgumentException ex) {

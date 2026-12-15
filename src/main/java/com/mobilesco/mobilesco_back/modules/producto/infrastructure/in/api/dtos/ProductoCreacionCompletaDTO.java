@@ -7,6 +7,7 @@ import com.mobilesco.mobilesco_back.modules.color.infrastructure.in.api.dtos.Col
 import com.mobilesco.mobilesco_back.modules.linea.infrastructure.in.api.dtos.LineaCreateDTO;
 import com.mobilesco.mobilesco_back.modules.material.infrastructure.in.api.dtos.MaterialCreateDTO;
 import com.mobilesco.mobilesco_back.modules.modelo.infrastructure.in.api.dtos.ModeloCategoriaDTO;
+import com.mobilesco.mobilesco_back.modules.complemento.infrastructure.in.api.dtos.ComplementoModeloRequestDTO;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -24,9 +25,6 @@ public class ProductoCreacionCompletaDTO {
     private List<FamiliaBorradorDTO> familias = new ArrayList<>();
 
     @Valid
-    private List<SubfamiliaBorradorDTO> subfamilias = new ArrayList<>();
-
-    @Valid
     private ModeloBorradorDTO modelo;
 
     @Valid
@@ -37,6 +35,10 @@ public class ProductoCreacionCompletaDTO {
 
     @Valid
     private List<ColorBorradorDTO> colores = new ArrayList<>();
+
+    /** Modelos de complemento nuevos (su tipo ya existe). */
+    @Valid
+    private List<ComplementoBorradorDTO> complementos = new ArrayList<>();
 
     @Valid
     @NotEmpty(message = "Debe incluir al menos un producto")
@@ -62,18 +64,6 @@ public class ProductoCreacionCompletaDTO {
     }
 
     @Data
-    public static class SubfamiliaBorradorDTO {
-        @NotBlank(message = "La referencia temporal de la subfamilia es obligatoria")
-        private String ref;
-        @NotBlank(message = "El nombre de la subfamilia es obligatorio")
-        private String nombre;
-        private String codigo;
-        private String descripcion;
-        private Long familiaId;
-        private String familiaRef;
-    }
-
-    @Data
     public static class ModeloBorradorDTO {
         @NotBlank(message = "La referencia temporal del modelo es obligatoria")
         private String ref;
@@ -85,8 +75,6 @@ public class ProductoCreacionCompletaDTO {
         private Boolean activo = true;
         private Long familiaId;
         private String familiaRef;
-        private Long subfamiliaId;
-        private String subfamiliaRef;
         private List<Long> insumos = new ArrayList<>();
         private List<Long> operaciones = new ArrayList<>();
         @Valid
@@ -117,6 +105,22 @@ public class ProductoCreacionCompletaDTO {
     }
 
     @Data
+    @EqualsAndHashCode(callSuper = true)
+    public static class ComplementoBorradorDTO extends ComplementoModeloRequestDTO {
+        @NotBlank(message = "La referencia temporal del complemento es obligatoria")
+        private String ref;
+    }
+
+    /** Complemento de una variante: modelo (existente o nuevo) y color (existente o nuevo). */
+    @Data
+    public static class ComplementoVarianteDTO {
+        private Long complementoId;
+        private String complementoRef;
+        private Long colorId;
+        private String colorRef;
+    }
+
+    @Data
     public static class VarianteBorradorDTO {
         @NotBlank(message = "La referencia del producto es obligatoria")
         private String clientRef;
@@ -139,5 +143,7 @@ public class ProductoCreacionCompletaDTO {
         private String materialRef;
         private Long colorId;
         private String colorRef;
+        @Valid
+        private List<ComplementoVarianteDTO> complementos = new ArrayList<>();
     }
 }

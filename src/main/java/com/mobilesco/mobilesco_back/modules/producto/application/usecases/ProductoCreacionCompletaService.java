@@ -27,6 +27,9 @@ import com.mobilesco.mobilesco_back.modules.modelo.infrastructure.in.api.dtos.Mo
 import com.mobilesco.mobilesco_back.modules.nivel.application.usecases.NivelService;
 import com.mobilesco.mobilesco_back.modules.nivel.infrastructure.in.api.dtos.NivelCreateDTO;
 import com.mobilesco.mobilesco_back.modules.nivel.infrastructure.in.api.dtos.NivelResponseDTO;
+import com.mobilesco.mobilesco_back.modules.complemento.application.usecases.ComplementoService;
+import com.mobilesco.mobilesco_back.modules.complemento.infrastructure.in.api.dtos.ComplementoModeloResponseDTO;
+import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ComplementoElegidoDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ProductoCreateDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ProductoCreacionCompletaDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ProductoCreacionCompletaDTO.CategoriaBorradorDTO;
@@ -35,50 +38,47 @@ import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ProductoCreacionCompletaResponseDTO.ProductoCreadoDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ProductoResponseDTO;
 import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.BadRequestException;
-import com.mobilesco.mobilesco_back.modules.subfamilia.application.usecases.SubfamiliaService;
-import com.mobilesco.mobilesco_back.modules.subfamilia.infrastructure.in.api.dtos.SubfamiliaCreateDTO;
-import com.mobilesco.mobilesco_back.modules.subfamilia.infrastructure.in.api.dtos.SubfamiliaResponseDTO;
 
 @Service
 public class ProductoCreacionCompletaService {
 
     private final LineaService lineaService;
     private final FamiliaUseCase familiaService;
-    private final SubfamiliaService subfamiliaService;
     private final ModeloService modeloService;
     private final NivelService nivelService;
     private final MaterialUseCase materialService;
     private final ColorUseCase colorService;
     private final ProductoService productoService;
+    private final ComplementoService complementoService;
 
     public ProductoCreacionCompletaService(
             LineaService lineaService,
             FamiliaUseCase familiaService,
-            SubfamiliaService subfamiliaService,
             ModeloService modeloService,
             NivelService nivelService,
             MaterialUseCase materialService,
             ColorUseCase colorService,
-            ProductoService productoService) {
+            ProductoService productoService,
+            ComplementoService complementoService) {
         this.lineaService = lineaService;
         this.familiaService = familiaService;
-        this.subfamiliaService = subfamiliaService;
         this.modeloService = modeloService;
         this.nivelService = nivelService;
         this.materialService = materialService;
         this.colorService = colorService;
         this.productoService = productoService;
+        this.complementoService = complementoService;
     }
 
     @Transactional
     public ProductoCreacionCompletaResponseDTO crear(ProductoCreacionCompletaDTO dto) {
         Map<String, Long> lineas = new HashMap<>();
         Map<String, Long> familias = new HashMap<>();
-        Map<String, Long> subfamilias = new HashMap<>();
         Map<String, Long> modelos = new HashMap<>();
         Map<String, Long> categorias = new HashMap<>();
         Map<String, Long> materiales = new HashMap<>();
         Map<String, Long> colores = new HashMap<>();
+        Map<String, Long> complementos = new HashMap<>();
 
         dto.getLineas().forEach(borrador -> {
             LineaResponseDTO creada = lineaService.crear(borrador);
@@ -95,16 +95,6 @@ public class ProductoCreacionCompletaService {
             registrarRef(familias, borrador.getRef(), creada.getId(), "familia");
         });
 
-        dto.getSubfamilias().forEach(borrador -> {
-            SubfamiliaCreateDTO payload = new SubfamiliaCreateDTO();
-            payload.setCodigo(borrador.getCodigo());
-            payload.setNombre(borrador.getNombre());
-            payload.setDescripcion(borrador.getDescripcion());
-            payload.setFamiliaId(resolverId(borrador.getFamiliaId(), borrador.getFamiliaRef(), familias, "familia"));
-            SubfamiliaResponseDTO creada = subfamiliaService.crear(payload);
-            registrarRef(subfamilias, borrador.getRef(), creada.getId(), "subfamilia");
-        });
-
         ModeloResponseDTO modeloResultado = null;
         if (dto.getModelo() != null) {
             ModeloCreateDTO payload = new ModeloCreateDTO();
@@ -118,10 +108,6 @@ public class ProductoCreacionCompletaService {
                     dto.getModelo().getFamiliaRef(),
                     familias,
                     "familia"));
-            payload.setSubfamiliaId(resolverIdOpcional(
-                    dto.getModelo().getSubfamiliaId(),
-                    dto.getModelo().getSubfamiliaRef(),
-                    subfamilias));
             payload.setCategorias(new ArrayList<>(dto.getModelo().getCategorias()));
             payload.setInsumos(dto.getModelo().getInsumos() == null
                     ? List.of()
@@ -155,6 +141,11 @@ public class ProductoCreacionCompletaService {
             registrarRef(colores, borrador.getRef(), creado.getId(), "color");
         });
 
+        dto.getComplementos().forEach(borrador -> {
+            ComplementoModeloResponseDTO creado = complementoService.crearModelo(borrador);
+            registrarRef(complementos, borrador.getRef(), creado.getId(), "complemento");
+        });
+
         List<ProductoCreadoDTO> productos = new ArrayList<>();
         Map<Long, Set<Long>> materialesPorModelo = new LinkedHashMap<>();
         for (VarianteBorradorDTO borrador : dto.getVariantes()) {
@@ -173,6 +164,13 @@ public class ProductoCreacionCompletaService {
             payload.setNivelId(resolverId(borrador.getCategoriaId(), borrador.getCategoriaRef(), categorias, "categoria"));
             payload.setMaterialId(resolverId(borrador.getMaterialId(), borrador.getMaterialRef(), materiales, "material"));
             payload.setColorId(resolverId(borrador.getColorId(), borrador.getColorRef(), colores, "color"));
+            if (borrador.getComplementos() != null) {
+                payload.setComplementos(borrador.getComplementos().stream()
+                        .map(item -> new ComplementoElegidoDTO(
+                                resolverId(item.getComplementoId(), item.getComplementoRef(), complementos, "complemento"),
+                                resolverId(item.getColorId(), item.getColorRef(), colores, "color de complemento")))
+                        .toList());
+            }
 
             ProductoResponseDTO creado = productoService.crear(payload);
             productos.add(new ProductoCreadoDTO(borrador.getClientRef(), creado));
@@ -220,12 +218,6 @@ public class ProductoCreacionCompletaService {
             throw new BadRequestException("No se pudo resolver la referencia de " + tipo + ": " + ref);
         }
         return resuelto;
-    }
-
-    private Long resolverIdOpcional(Long id, String ref, Map<String, Long> refs) {
-        if (id != null) return id;
-        if (ref == null || ref.isBlank()) return null;
-        return refs.get(ref);
     }
 
     private void registrarRef(Map<String, Long> refs, String ref, Long id, String tipo) {

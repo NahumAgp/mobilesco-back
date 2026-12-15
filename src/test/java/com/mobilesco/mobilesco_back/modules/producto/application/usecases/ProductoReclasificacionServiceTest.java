@@ -36,8 +36,6 @@ import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ProductoReclasificacionResponseDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.out.persistence.repositories.ProductoRepository;
 import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.ValidationException;
-import com.mobilesco.mobilesco_back.modules.subfamilia.domain.models.SubfamiliaModel;
-import com.mobilesco.mobilesco_back.modules.subfamilia.infrastructure.out.persistence.repositories.SubfamiliaRepository;
 
 @ExtendWith(MockitoExtension.class)
 class ProductoReclasificacionServiceTest {
@@ -46,7 +44,6 @@ class ProductoReclasificacionServiceTest {
     @Mock ModeloRepository modeloRepository;
     @Mock LineaRepository lineaRepository;
     @Mock FamiliaRepository familiaRepository;
-    @Mock SubfamiliaRepository subfamiliaRepository;
     @Mock NivelRepository nivelRepository;
     @Mock MaterialRepository materialRepository;
     @Mock ColorRepository colorRepository;
@@ -57,7 +54,6 @@ class ProductoReclasificacionServiceTest {
     private ModeloModel modelo;
     private FamiliaModel familiaActual;
     private FamiliaModel familiaDestino;
-    private SubfamiliaModel subfamiliaDestino;
     private ProductoModel producto;
     private NivelModel nivel;
     private MaterialModel material;
@@ -67,7 +63,7 @@ class ProductoReclasificacionServiceTest {
     void setUp() {
         service = new ProductoReclasificacionService(
                 productoRepository, modeloRepository, lineaRepository,
-                familiaRepository, subfamiliaRepository, nivelRepository,
+                familiaRepository, nivelRepository,
                 materialRepository, colorRepository, cotizacionRepository);
 
         LineaModel linea = new LineaModel();
@@ -86,12 +82,6 @@ class ProductoReclasificacionServiceTest {
         familiaDestino.setCodigo("PU");
         familiaDestino.setNombre("Pupitre");
         familiaDestino.setLinea(linea);
-
-        subfamiliaDestino = new SubfamiliaModel();
-        subfamiliaDestino.setId(4L);
-        subfamiliaDestino.setCodigo("ME");
-        subfamiliaDestino.setNombre("Mesabanco");
-        subfamiliaDestino.setFamilia(familiaDestino);
 
         modelo = new ModeloModel();
         modelo.setId(5L);
@@ -125,7 +115,6 @@ class ProductoReclasificacionServiceTest {
         request = new ProductoReclasificacionRequestDTO();
         request.setLineaId(1L);
         request.setFamiliaId(3L);
-        request.setSubfamiliaId(4L);
         request.setModeloId(5L);
         request.setNivelId(6L);
         request.setMaterialId(7L);
@@ -138,7 +127,6 @@ class ProductoReclasificacionServiceTest {
         lenient().when(colorRepository.findById(8L)).thenReturn(Optional.of(color));
         when(lineaRepository.findById(1L)).thenReturn(Optional.of(linea));
         lenient().when(familiaRepository.findById(3L)).thenReturn(Optional.of(familiaDestino));
-        lenient().when(subfamiliaRepository.findById(4L)).thenReturn(Optional.of(subfamiliaDestino));
     }
 
     @Test
@@ -149,7 +137,7 @@ class ProductoReclasificacionServiceTest {
         ProductoReclasificacionResponseDTO response = service.previsualizar(9L, request);
 
         assertTrue(response.isPermitido());
-        assertEquals("EPUMEM-01-P-AM", response.getCambiosSku().get(0).getSkuNuevo());
+        assertEquals("EPUM-01-P-AM", response.getCambiosSku().get(0).getSkuNuevo());
         assertSame(familiaActual, modelo.getFamilia());
         assertEquals(6L, producto.getNivel().getId());
         assertEquals(7L, producto.getMaterial().getId());
@@ -166,8 +154,7 @@ class ProductoReclasificacionServiceTest {
         assertTrue(response.isPermitido());
         assertSame(modelo, producto.getModelo());
         assertSame(familiaDestino, modelo.getFamilia());
-        assertSame(subfamiliaDestino, modelo.getSubfamilia());
-        assertEquals("EPUMEM-01-P-AM", producto.getSku());
+        assertEquals("EPUM-01-P-AM", producto.getSku());
         verify(modeloRepository).save(modelo);
         verify(productoRepository).saveAll(List.of(producto));
     }
@@ -179,7 +166,6 @@ class ProductoReclasificacionServiceTest {
         colorAzul.setCodigo("AZ");
 
         request.setFamiliaId(2L);
-        request.setSubfamiliaId(null);
         request.setColorId(10L);
 
         when(familiaRepository.findById(2L)).thenReturn(Optional.of(familiaActual));
@@ -209,29 +195,55 @@ class ProductoReclasificacionServiceTest {
     }
 
     @Test
-    void rechazaSubfamiliaQueNoPerteneceALaFamilia() {
-        FamiliaModel otraFamilia = new FamiliaModel();
-        otraFamilia.setId(99L);
-        subfamiliaDestino.setFamilia(otraFamilia);
+    void conservaLaLetraDeLaSubfamiliaAnteriorSiNoCambiaDeFamilia() {
+        modelo.setSkuSubfamiliaAnterior("S");
+        producto.setSku("EMBSM-01-P-AM");
+        ColorModel colorAzul = new ColorModel();
+        colorAzul.setId(10L);
+        colorAzul.setCodigo("AZ");
+        request.setFamiliaId(2L);
+        request.setColorId(10L);
 
-        assertThrows(ValidationException.class, () -> service.previsualizar(9L, request));
+        when(familiaRepository.findById(2L)).thenReturn(Optional.of(familiaActual));
+        when(colorRepository.findById(10L)).thenReturn(Optional.of(colorAzul));
+        when(productoRepository.findByModeloId(5L)).thenReturn(List.of(producto));
+        when(productoRepository.findBySkuIgnoreCase("EMBSM-01-P-AZ")).thenReturn(Optional.empty());
+        when(cotizacionRepository.existsByProductoIdsInCotizaciones(List.of(9L))).thenReturn(false);
+
+        service.aplicar(9L, request);
+
+        assertEquals("EMBSM-01-P-AZ", producto.getSku());
+        assertEquals("S", modelo.getSkuSubfamiliaAnterior());
     }
 
     @Test
-    void rechazaModeloDuplicadoSoloDentroDeLaSubfamiliaDestino() {
-        when(modeloRepository.existsBySubfamiliaIdAndCodigoIgnoreCaseAndIdNot(4L, "M", 5L))
+    void alCambiarDeFamiliaQuitaLaLetraDeLaSubfamiliaAnterior() {
+        modelo.setSkuSubfamiliaAnterior("S");
+        producto.setSku("EMBSM-01-P-AM");
+        prepararVariantes();
+        when(cotizacionRepository.existsByProductoIdsInCotizaciones(List.of(9L))).thenReturn(false);
+
+        service.aplicar(9L, request);
+
+        assertEquals("EPUM-01-P-AM", producto.getSku());
+        assertEquals(null, modelo.getSkuSubfamiliaAnterior());
+    }
+
+    @Test
+    void rechazaModeloDuplicadoDentroDeLaFamiliaDestino() {
+        when(modeloRepository.existsByFamiliaIdAndCodigoIgnoreCaseAndIdNot(3L, "M", 5L))
                 .thenReturn(true);
 
         ValidationException error = assertThrows(
                 ValidationException.class,
                 () -> service.previsualizar(9L, request));
 
-        assertTrue(error.getMessage().contains("subfamilia seleccionada"));
-        verify(modeloRepository).existsBySubfamiliaIdAndCodigoIgnoreCaseAndIdNot(4L, "M", 5L);
+        assertTrue(error.getMessage().contains("familia seleccionada"));
+        verify(modeloRepository).existsByFamiliaIdAndCodigoIgnoreCaseAndIdNot(3L, "M", 5L);
     }
 
     private void prepararVariantes() {
         when(productoRepository.findByModeloId(5L)).thenReturn(List.of(producto));
-        when(productoRepository.findBySkuIgnoreCase("EPUMEM-01-P-AM")).thenReturn(Optional.empty());
+        when(productoRepository.findBySkuIgnoreCase("EPUM-01-P-AM")).thenReturn(Optional.empty());
     }
 }

@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -35,6 +36,11 @@ import com.mobilesco.mobilesco_back.modules.color.domain.models.ColorModel;
 import com.mobilesco.mobilesco_back.modules.familia.domain.models.FamiliaModel;
 import com.mobilesco.mobilesco_back.modules.linea.domain.models.LineaModel;
 import com.mobilesco.mobilesco_back.modules.material.domain.models.MaterialModel;
+import com.mobilesco.mobilesco_back.modules.complemento.domain.models.ComplementoModeloModel;
+import com.mobilesco.mobilesco_back.modules.complemento.domain.models.ProductoComplementoModel;
+import com.mobilesco.mobilesco_back.modules.complemento.infrastructure.out.persistence.repositories.ComplementoModeloRepository;
+import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ComplementoElegidoDTO;
+import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ProductoComplementoResponseDTO;
 import com.mobilesco.mobilesco_back.modules.nivel.domain.models.NivelModel;
 import com.mobilesco.mobilesco_back.modules.producto.domain.models.ProductoInsumoModel;
 import com.mobilesco.mobilesco_back.modules.color.infrastructure.out.persistence.repositories.ColorRepository;
@@ -69,6 +75,7 @@ public class ProductoService {
     private final NivelRepository nivelRepository;
     private final ColorRepository colorRepository;
     private final MaterialRepository materialRepository;
+    private final ComplementoModeloRepository complementoModeloRepository;
     private final ProductoInsumoRepository productoInsumoRepository;
     private final ProductoOperacionRepository productoOperacionRepository;
     private final ImagenService imagenService;
@@ -82,6 +89,7 @@ public class ProductoService {
             NivelRepository nivelRepository,
             ColorRepository colorRepository,
             MaterialRepository materialRepository,
+            ComplementoModeloRepository complementoModeloRepository,
             ProductoInsumoRepository productoInsumoRepository,
             ProductoOperacionRepository productoOperacionRepository,
             ImagenService imagenService,
@@ -93,6 +101,7 @@ public class ProductoService {
         this.nivelRepository = nivelRepository;
         this.colorRepository = colorRepository;
         this.materialRepository = materialRepository;
+        this.complementoModeloRepository = complementoModeloRepository;
         this.productoInsumoRepository = productoInsumoRepository;
         this.productoOperacionRepository = productoOperacionRepository;
         this.imagenService = imagenService;
@@ -116,7 +125,9 @@ public class ProductoService {
         MaterialModel material = materialRepository.findById(dto.getMaterialId())
                 .orElseThrow(() -> new ResourceNotFoundException("Material no encontrado"));
 
-        String skuGenerado = generarSkuProducto(modelo, nivel, material, color);
+        List<ProductoComplementoModel> complementos = construirComplementos(dto.getComplementos());
+
+        String skuGenerado = generarSkuProducto(modelo, nivel, material, color) + sufijoComplementos(complementos);
         if (productoRepository.existsBySkuIgnoreCase(skuGenerado)) {
             throw new ValidationException("Ya existe un producto con SKU: " + skuGenerado);
         }
@@ -138,6 +149,9 @@ public class ProductoService {
                 .color(color)
                 .activo(dto.getActivo() == null || Boolean.TRUE.equals(dto.getActivo()))
                 .build();
+
+        complementos.forEach(complemento -> complemento.setProducto(producto));
+        producto.getComplementos().addAll(complementos);
 
         ProductoModel saved = productoRepository.save(producto);
         productoPlantillaModeloService.aplicarAProducto(saved);
@@ -220,17 +234,25 @@ public class ProductoService {
                     "Modelo, categoría, material y color son obligatorios para calcular el SKU.");
         }
 
+        // Sin complementos en la solicitud se conservan los que tiene el producto.
+        List<ProductoComplementoModel> complementos = dto.getComplementos() == null
+                ? producto.getComplementos()
+                : construirComplementos(dto.getComplementos());
+        boolean cambianComplementos = !firmaComplementos(complementos).equals(firmaComplementos(producto.getComplementos()));
+
         boolean cambioClasificacion = !Objects.equals(id(producto.getModelo()), id(modelo))
                 || !Objects.equals(id(producto.getNivel()), id(nivel))
                 || !Objects.equals(id(producto.getMaterial()), id(material))
-                || !Objects.equals(id(producto.getColor()), id(color));
+                || !Objects.equals(id(producto.getColor()), id(color))
+                || cambianComplementos;
         if (cambioClasificacion
                 && cotizacionRepository.existsByProductoIdsInCotizaciones(List.of(producto.getId()))) {
             throw new ValidationException(
                     "No se puede cambiar la clasificación porque el producto ya aparece en cotizaciones.");
         }
 
-        String skuGenerado = generarSkuProducto(modelo, nivel, material, color);
+        String skuGenerado = formatoSku(modelo, nivel, material, color, producto.getSku())
+                + sufijoComplementos(complementos);
         if (!producto.getSku().equalsIgnoreCase(skuGenerado)
                 && productoRepository.existsBySkuIgnoreCase(skuGenerado)) {
             throw new ValidationException("Ya existe un producto con SKU: " + skuGenerado);
@@ -240,6 +262,13 @@ public class ProductoService {
         producto.setNivel(nivel);
         producto.setColor(color);
         producto.setMaterial(material);
+        if (cambianComplementos) {
+            // Se quitan antes de agregar: hay un único por producto y tipo.
+            producto.getComplementos().clear();
+            productoRepository.saveAndFlush(producto);
+            complementos.forEach(complemento -> complemento.setProducto(producto));
+            producto.getComplementos().addAll(complementos);
+        }
         producto.setSku(skuGenerado);
         producto.setNombre(dto.getNombre());
         producto.setDescripcion(dto.getDescripcion());
@@ -551,8 +580,6 @@ public class ProductoService {
         response.setModeloUrlImagen(modelo != null ? modelo.getUrlImagen() : null);
         response.setFamiliaId(familia != null ? familia.getId() : null);
         response.setFamiliaNombre(familia != null ? familia.getNombre() : null);
-        response.setSubfamiliaId(modelo != null && modelo.getSubfamilia() != null ? modelo.getSubfamilia().getId() : null);
-        response.setSubfamiliaNombre(modelo != null && modelo.getSubfamilia() != null ? modelo.getSubfamilia().getNombre() : null);
         response.setLineaId(linea != null ? linea.getId() : null);
         response.setLineaNombre(linea != null ? linea.getNombre() : null);
         response.setNivelId(producto.getNivel() != null ? producto.getNivel().getId() : null);
@@ -563,6 +590,19 @@ public class ProductoService {
         response.setColorHex(producto.getColor() != null ? producto.getColor().getHex() : null);
         response.setMaterialId(producto.getMaterial() != null ? producto.getMaterial().getId() : null);
         response.setMaterialNombre(producto.getMaterial() != null ? producto.getMaterial().getNombre() : null);
+        response.setComplementos(ordenarComplementos(producto.getComplementos()).stream()
+                .map(item -> ProductoComplementoResponseDTO.builder()
+                        .tipoId(item.getTipo().getId())
+                        .tipoNombre(item.getTipo().getNombre())
+                        .complementoId(item.getModelo().getId())
+                        .complementoCodigo(item.getModelo().getCodigo())
+                        .complementoNombre(item.getModelo().getNombre())
+                        .colorId(item.getColor().getId())
+                        .colorCodigo(item.getColor().getCodigo())
+                        .colorNombre(item.getColor().getNombre())
+                        .colorHex(item.getColor().getHex())
+                        .build())
+                .toList());
         response.setActivo(producto.getActivo());
         response.setCreatedAt(producto.getCreatedAt());
         response.setUpdatedAt(producto.getUpdatedAt());
@@ -589,9 +629,12 @@ public class ProductoService {
             Long modeloId,
             Long nivelId,
             Long colorId,
+            Long familiaId,
+            Long lineaId,
             Pageable pageable) {
         Page<ProductoResponseDTO> page = productoRepository
-                .buscarPaginado(activo, normalizarFiltro(busqueda), modeloId, nivelId, colorId, pageable)
+                .buscarPaginado(activo, normalizarFiltro(busqueda), modeloId, nivelId, colorId,
+                        familiaId, lineaId, pageable)
                 .map(this::mapToResponseDTO);
 
         return new PageResponseDTO<>(
@@ -656,15 +699,27 @@ public class ProductoService {
 
     /**
      * Listado ligero para alimentar el grid del catalogo PUBLICO (solo modelos activos).
-     * Filtros opcionales y combinables: familia, subfamilia, color y tamano (nivel).
+     * Filtros opcionales y combinables: familia, color y tamano (nivel).
      * Un modelo entra si tiene al menos una variante activa que cumpla a la vez color y tamano.
      */
     @Transactional(readOnly = true)
-    public List<ModeloCatalogoPublicoDTO> listarCatalogoPublico(Long familiaId, Long subfamiliaId,
-                                                                Long colorId, Long tamanoId) {
-        Map<Long, List<ProductoModel>> variantesPorModelo = variantesActivasPorModelo();
+    public List<ModeloCatalogoPublicoDTO> listarCatalogoPublico(Long familiaId, Long colorId, Long tamanoId) {
+        return listarCatalogoPublico(familiaId, colorId, tamanoId, false);
+    }
 
-        return modelosActivosFiltrados(familiaId, subfamiliaId)
+    /**
+     * Igual que el listado publico; con soloConImagen deja fuera los muebles sin ninguna foto
+     * (ni del modelo ni de sus variantes activas), que es lo que muestra la pagina web.
+     */
+    @Transactional(readOnly = true)
+    public List<ModeloCatalogoPublicoDTO> listarCatalogoPublico(Long familiaId, Long colorId, Long tamanoId,
+                                                                boolean soloConImagen) {
+        Map<Long, List<ProductoModel>> variantesPorModelo = variantesActivasPorModelo();
+        Set<Long> productosConImagen = soloConImagen ? imagenService.idsDeProductosConImagen() : Set.of();
+
+        return modelosActivosFiltrados(familiaId)
+                .filter(modelo -> !soloConImagen || tieneImagen(
+                        modelo, variantesPorModelo.get(modelo.getId()), productosConImagen))
                 .filter(modelo -> cumpleFiltrosDeVariante(
                         variantesPorModelo.get(modelo.getId()), colorId, tamanoId))
                 .map(modelo -> ModeloCatalogoPublicoDTO.builder()
@@ -675,46 +730,33 @@ public class ProductoService {
                         .urlImagenModelo(modelo.getUrlImagen())
                         .familiaId(modelo.getFamilia() != null ? modelo.getFamilia().getId() : null)
                         .familiaNombre(modelo.getFamilia() != null ? modelo.getFamilia().getNombre() : null)
-                        .subfamiliaId(modelo.getSubfamilia() != null ? modelo.getSubfamilia().getId() : null)
-                        .subfamiliaNombre(modelo.getSubfamilia() != null ? modelo.getSubfamilia().getNombre() : null)
                         .build())
                 .collect(Collectors.toList());
     }
 
     /**
-     * Facetas del catalogo PUBLICO: opciones de subfamilia, color y tamano con conteo de muebles.
+     * Facetas del catalogo PUBLICO: opciones de color y tamano con conteo de muebles, dentro de la familia.
      * El conteo es de MODELOS activos con al menos una variante activa que tenga la opcion.
-     * La faceta de subfamilias respeta solo familiaId (para poder listar las subfamilias hermanas);
-     * colores y tamanos respetan familiaId y subfamiliaId.
      */
     @Transactional(readOnly = true)
-    public CatalogoFacetasDTO obtenerFacetasPublicas(Long familiaId, Long subfamiliaId) {
-        Map<Long, List<ProductoModel>> variantesPorModelo = variantesActivasPorModelo();
+    public CatalogoFacetasDTO obtenerFacetasPublicas(Long familiaId) {
+        return obtenerFacetasPublicas(familiaId, false);
+    }
 
-        Map<Long, CatalogoFacetasDTO.SubfamiliaFacetaDTO> subfamilias = new LinkedHashMap<>();
-        Map<Long, Long> conteoSubfamilias = new LinkedHashMap<>();
-        modelosActivosFiltrados(familiaId, null).forEach(modelo -> {
-            if (variantesPorModelo.getOrDefault(modelo.getId(), List.of()).isEmpty()) {
-                return;
-            }
-            if (modelo.getSubfamilia() == null || modelo.getSubfamilia().getId() == null) {
-                return;
-            }
-            Long id = modelo.getSubfamilia().getId();
-            subfamilias.computeIfAbsent(id, k -> CatalogoFacetasDTO.SubfamiliaFacetaDTO.builder()
-                    .id(id)
-                    .nombre(modelo.getSubfamilia().getNombre())
-                    .build());
-            conteoSubfamilias.merge(id, 1L, Long::sum);
-        });
-        subfamilias.forEach((id, faceta) -> faceta.setConteo(conteoSubfamilias.get(id)));
+    /** Facetas publicas; con soloConImagen solo cuentan los muebles que tienen alguna foto. */
+    @Transactional(readOnly = true)
+    public CatalogoFacetasDTO obtenerFacetasPublicas(Long familiaId, boolean soloConImagen) {
+        Map<Long, List<ProductoModel>> todasLasVariantes = variantesActivasPorModelo();
+        Map<Long, List<ProductoModel>> variantesPorModelo = soloConImagen
+                ? soloModelosConImagen(todasLasVariantes)
+                : todasLasVariantes;
 
         Map<Long, CatalogoFacetasDTO.ColorFacetaDTO> colores = new LinkedHashMap<>();
         Map<Long, Long> conteoColores = new LinkedHashMap<>();
         Map<Long, CatalogoFacetasDTO.TamanoFacetaDTO> tamanos = new LinkedHashMap<>();
         Map<Long, Long> conteoTamanos = new LinkedHashMap<>();
 
-        modelosActivosFiltrados(familiaId, subfamiliaId).forEach(modelo -> {
+        modelosActivosFiltrados(familiaId).forEach(modelo -> {
             List<ProductoModel> variantes = variantesPorModelo.getOrDefault(modelo.getId(), List.of());
 
             Map<Long, ColorModel> coloresDelModelo = new LinkedHashMap<>();
@@ -748,7 +790,7 @@ public class ProductoService {
         tamanos.forEach((id, faceta) -> faceta.setConteo(conteoTamanos.get(id)));
 
         return CatalogoFacetasDTO.builder()
-                .subfamilias(new ArrayList<>(subfamilias.values()))
+                .subfamilias(List.of())
                 .colores(new ArrayList<>(colores.values()))
                 .tamanos(new ArrayList<>(tamanos.values()))
                 .build();
@@ -761,16 +803,36 @@ public class ProductoService {
                 .collect(Collectors.groupingBy(producto -> producto.getModelo().getId()));
     }
 
-    private Stream<ModeloModel> modelosActivosFiltrados(Long familiaId, Long subfamiliaId) {
+    private Stream<ModeloModel> modelosActivosFiltrados(Long familiaId) {
         return modeloRepository.findByActivo(true).stream()
                 .filter(modelo -> modelo.getFamilia() != null
                         && Boolean.TRUE.equals(modelo.getFamilia().getActivo())
                         && modelo.getFamilia().getLinea() != null
                         && Boolean.TRUE.equals(modelo.getFamilia().getLinea().getActivo()))
                 .filter(modelo -> familiaId == null
-                        || (modelo.getFamilia() != null && familiaId.equals(modelo.getFamilia().getId())))
-                .filter(modelo -> subfamiliaId == null
-                        || (modelo.getSubfamilia() != null && subfamiliaId.equals(modelo.getSubfamilia().getId())));
+                        || (modelo.getFamilia() != null && familiaId.equals(modelo.getFamilia().getId())));
+    }
+
+    // Deja en el mapa solo los modelos con foto; los demas quedan sin variantes y no cuentan en las facetas.
+    private Map<Long, List<ProductoModel>> soloModelosConImagen(Map<Long, List<ProductoModel>> variantesPorModelo) {
+        Set<Long> productosConImagen = imagenService.idsDeProductosConImagen();
+        Map<Long, List<ProductoModel>> resultado = new LinkedHashMap<>();
+        modeloRepository.findByActivo(true).forEach(modelo -> {
+            List<ProductoModel> variantes = variantesPorModelo.get(modelo.getId());
+            if (variantes != null && tieneImagen(modelo, variantes, productosConImagen)) {
+                resultado.put(modelo.getId(), variantes);
+            }
+        });
+        return resultado;
+    }
+
+    // Un mueble tiene imagen si la tiene el modelo o alguna de sus variantes activas.
+    private boolean tieneImagen(ModeloModel modelo, List<ProductoModel> variantes, Set<Long> productosConImagen) {
+        if (modelo.getUrlImagen() != null && !modelo.getUrlImagen().isBlank()) {
+            return true;
+        }
+        return variantes != null && variantes.stream()
+                .anyMatch(variante -> productosConImagen.contains(variante.getId()));
     }
 
     // Todo modelo debe tener una variante activa; con filtros, una misma variante debe satisfacer ambos.
@@ -863,8 +925,6 @@ public class ProductoService {
                 .urlImagenModelo(modelo.getUrlImagen())
                 .familiaId(familia != null ? familia.getId() : null)
                 .familiaNombre(familia != null ? familia.getNombre() : null)
-                .subfamiliaId(modelo.getSubfamilia() != null ? modelo.getSubfamilia().getId() : null)
-                .subfamiliaNombre(modelo.getSubfamilia() != null ? modelo.getSubfamilia().getNombre() : null)
                 .imagenes(imagenes)
                 .colores(new ArrayList<>(colores.values()))
                 .tamanos(new ArrayList<>(tamanos.values()))
@@ -1020,15 +1080,23 @@ public class ProductoService {
         return formatoSku(modelo, nivel, material, color);
     }
 
-    /** SKU = LÍNEA+FAMILIA+[SUBFAMILIA]+MODELO-NIVEL-MATERIAL-COLOR. También lo usa el reordenamiento de niveles. */
+    /** SKU = LÍNEA+FAMILIA+MODELO-NIVEL-MATERIAL-COLOR, para un producto nuevo. */
     public static String formatoSku(ModeloModel modelo, NivelModel nivel, MaterialModel material, ColorModel color) {
+        return formatoSku(modelo, nivel, material, color, null);
+    }
+
+    /**
+     * SKU de un producto que ya tiene uno: si su SKU actual lleva la letra de la subfamilia que tuvo el modelo
+     * (anterior a V47), la conserva para no cambiar un SKU en uso. Lo usa el reordenamiento de niveles.
+     */
+    public static String formatoSku(ModeloModel modelo, NivelModel nivel, MaterialModel material, ColorModel color,
+            String skuActual) {
         if (modelo.getFamilia() == null || modelo.getFamilia().getLinea() == null) {
             throw new ValidationException("El modelo debe tener familia y linea para generar el sku");
         }
 
         String lineaCodigo = modelo.getFamilia().getLinea().getCodigo();
         String familiaCodigo = modelo.getFamilia().getCodigo();
-        String subfamiliaCodigo = modelo.getSubfamilia() != null ? modelo.getSubfamilia().getCodigo() : "";
         String modeloCodigo = modelo.getCodigo();
         String nivelCodigo = nivel.getCodigo();
         String materialCodigo = material.getCodigo();
@@ -1039,7 +1107,77 @@ public class ProductoService {
             throw new ValidationException("Faltan codigos requeridos para generar el sku del producto");
         }
 
-        return (lineaCodigo + familiaCodigo + subfamiliaCodigo + modeloCodigo + "-" + nivelCodigo + "-" + materialCodigo + "-" + colorCodigo).toUpperCase();
+        return (raizSku(lineaCodigo + familiaCodigo, modeloCodigo, modelo.getSkuSubfamiliaAnterior(), skuActual)
+                + "-" + nivelCodigo + "-" + materialCodigo + "-" + colorCodigo).toUpperCase(Locale.ROOT);
+    }
+
+    /**
+     * Parte del SKU antes del primer guion: LÍNEA+FAMILIA+MODELO, o LÍNEA+FAMILIA+LETRA+MODELO cuando el SKU actual
+     * ya empieza así con la letra de la subfamilia anterior del modelo.
+     */
+    public static String raizSku(String lineaFamilia, String modeloCodigo, String letraAnterior, String skuActual) {
+        String nueva = lineaFamilia + modeloCodigo;
+        if (letraAnterior == null || letraAnterior.isBlank() || skuActual == null) {
+            return nueva;
+        }
+        String anterior = lineaFamilia + letraAnterior.trim() + modeloCodigo;
+        return skuActual.toUpperCase(Locale.ROOT).startsWith((anterior + "-").toUpperCase(Locale.ROOT)) ? anterior : nueva;
+    }
+
+    /**
+     * Bloque de complementos al final del SKU: -MODELO-COLOR por cada uno, en el orden de sus tipos
+     * (p. ej. -GF-NAT-AC-NE). Vacío si no lleva, así los SKU de los productos sin complementos no cambian.
+     */
+    public static String sufijoComplementos(List<ProductoComplementoModel> complementos) {
+        StringBuilder sufijo = new StringBuilder();
+        for (ProductoComplementoModel item : ordenarComplementos(complementos)) {
+            if (item.getModelo() == null || item.getColor() == null
+                    || item.getModelo().getCodigo() == null || item.getColor().getCodigo() == null) {
+                throw new ValidationException("Faltan códigos de un complemento para generar el sku del producto");
+            }
+            sufijo.append('-').append(item.getModelo().getCodigo()).append('-').append(item.getColor().getCodigo());
+        }
+        return sufijo.toString().toUpperCase(Locale.ROOT);
+    }
+
+    /** Complementos en el orden de sus tipos (orden y luego id). */
+    public static List<ProductoComplementoModel> ordenarComplementos(List<ProductoComplementoModel> complementos) {
+        if (complementos == null) return List.of();
+        return complementos.stream()
+                .sorted(java.util.Comparator
+                        .comparing((ProductoComplementoModel item) -> item.getTipo().getOrden() == null ? 0 : item.getTipo().getOrden())
+                        .thenComparing(item -> item.getTipo().getId() == null ? 0L : item.getTipo().getId()))
+                .toList();
+    }
+
+    private String firmaComplementos(List<ProductoComplementoModel> complementos) {
+        return ordenarComplementos(complementos).stream()
+                .map(item -> item.getModelo().getId() + ":" + item.getColor().getId())
+                .reduce("", (a, b) -> a + "|" + b);
+    }
+
+    private List<ProductoComplementoModel> construirComplementos(List<ComplementoElegidoDTO> elegidos) {
+        List<ProductoComplementoModel> resultado = new ArrayList<>();
+        if (elegidos == null) return resultado;
+        Set<Long> tipos = new java.util.HashSet<>();
+        for (ComplementoElegidoDTO elegido : elegidos) {
+            if (elegido == null || elegido.getComplementoId() == null || elegido.getColorId() == null) {
+                throw new ValidationException("Cada complemento necesita su modelo y su color.");
+            }
+            ComplementoModeloModel complemento = complementoModeloRepository.findById(elegido.getComplementoId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Complemento no encontrado"));
+            if (!tipos.add(complemento.getTipo().getId())) {
+                throw new ValidationException("Un producto sólo lleva un complemento de tipo " + complemento.getTipo().getNombre() + ".");
+            }
+            ColorModel color = colorRepository.findById(elegido.getColorId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Color del complemento no encontrado"));
+            resultado.add(ProductoComplementoModel.builder()
+                    .tipo(complemento.getTipo())
+                    .modelo(complemento)
+                    .color(color)
+                    .build());
+        }
+        return resultado;
     }
 
     private Long id(ModeloModel item) {

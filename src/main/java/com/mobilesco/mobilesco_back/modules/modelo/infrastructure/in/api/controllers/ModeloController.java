@@ -28,7 +28,9 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.mobilesco.mobilesco_back.config.ApiPaths;
 import com.mobilesco.mobilesco_back.dto.common.PageResponseDTO;
+import com.mobilesco.mobilesco_back.modules.modelo.application.usecases.ModeloBuscadorService;
 import com.mobilesco.mobilesco_back.modules.modelo.application.usecases.ModeloService;
+import com.mobilesco.mobilesco_back.modules.modelo.infrastructure.in.api.dtos.ModeloBuscadorDTO;
 import com.mobilesco.mobilesco_back.modules.modelo.infrastructure.in.api.dtos.ModeloCreateDTO;
 import com.mobilesco.mobilesco_back.modules.modelo.infrastructure.in.api.dtos.ModeloInsumoDTO;
 import com.mobilesco.mobilesco_back.modules.modelo.infrastructure.in.api.dtos.ModeloMedidasDTO;
@@ -46,9 +48,11 @@ import jakarta.validation.Valid;
 public class ModeloController {
 
     private final ModeloService modeloService;
+    private final ModeloBuscadorService modeloBuscadorService;
 
-    public ModeloController(ModeloService modeloService) {
+    public ModeloController(ModeloService modeloService, ModeloBuscadorService modeloBuscadorService) {
         this.modeloService = modeloService;
+        this.modeloBuscadorService = modeloBuscadorService;
     }
 
     @PostMapping
@@ -99,6 +103,12 @@ public class ModeloController {
                 .body(excel);
     }
 
+    /** Modelos activos con los SKU de sus productos y una foto, para elegir a cuál agregar productos. */
+    @GetMapping("/buscador")
+    public ResponseEntity<List<ModeloBuscadorDTO>> buscador() {
+        return ResponseEntity.ok(modeloBuscadorService.listar());
+    }
+
     @GetMapping("/activos")
     public ResponseEntity<List<ModeloResponseDTO>> obtenerActivos() {
         return ResponseEntity.ok(modeloService.obtenerActivos());
@@ -107,9 +117,8 @@ public class ModeloController {
     @GetMapping("/codigo-sugerido")
     public ResponseEntity<Map<String, String>> sugerirCodigo(
             @RequestParam String nombre,
-            @RequestParam(required = false) Long familiaId,
-            @RequestParam(required = false) Long subfamiliaId) {
-        return ResponseEntity.ok(Map.of("codigo", modeloService.sugerirCodigo(nombre, familiaId, subfamiliaId)));
+            @RequestParam(required = false) Long familiaId) {
+        return ResponseEntity.ok(Map.of("codigo", modeloService.sugerirCodigo(nombre, familiaId)));
     }
 
     @GetMapping("/{id}")

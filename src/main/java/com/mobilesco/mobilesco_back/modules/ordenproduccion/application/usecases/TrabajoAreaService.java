@@ -10,6 +10,7 @@ import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -19,6 +20,10 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.mobilesco.mobilesco_back.modules.areatrabajo.domain.models.AreaTrabajoModel;
+import com.mobilesco.mobilesco_back.modules.areatrabajo.infrastructure.in.api.dtos.EmpleadoOpcionDTO;
+import com.mobilesco.mobilesco_back.modules.areatrabajo.infrastructure.out.persistence.repositories.AreaTrabajoRepository;
+import com.mobilesco.mobilesco_back.modules.empleado.domain.models.EmpleadoModel;
+import com.mobilesco.mobilesco_back.modules.empleado.infrastructure.out.persistence.repositories.EmpleadoRepository;
 import com.mobilesco.mobilesco_back.modules.auth.infrastructure.out.persistence.repositories.UsuarioRepository;
 import com.mobilesco.mobilesco_back.modules.ordenproduccion.domain.models.*;
 import com.mobilesco.mobilesco_back.modules.ordenproduccion.infrastructure.in.api.dtos.TrabajoAreaDTO;
@@ -38,6 +43,20 @@ public class TrabajoAreaService {
     private final OrdenProduccionOperacionRepository operacionRepository;
     private final OrdenProduccionAvanceOperacionRepository avanceRepository;
     private final NotificacionService notificacionService;
+    private final AreaTrabajoRepository areaRepository;
+    private final EmpleadoRepository empleadoRepository;
+
+    /**
+     * Áreas que el usuario ve y en las que registra; {@code null} es toda la planta.
+     * Registra el responsable o suplente del área. Un área sin ninguno de los dos la registra cualquiera de ella.
+     */
+    record Alcance(String nombre, Set<Long> visibles, Set<Long> registrables) {
+        static final Alcance PLANTA=new Alcance(null,null,null);
+        boolean todas(){ return visibles==null; }
+        Set<Long> ids(){ return todas()?Set.of(0L):visibles; }
+        boolean ve(AreaTrabajoModel area){ return area!=null && (visibles==null || visibles.contains(area.getId())); }
+        boolean registra(AreaTrabajoModel area){ return area!=null && (registrables==null || registrables.contains(area.getId())); }
+    }
 
     public void notificarPorLiberar(OrdenProduccionModel orden) {
         notificarRoles(SUPERVISION,TipoNotificacion.ACCION_REQUERIDA,"Orden por liberar "+orden.getFolio(),
@@ -106,25 +125,25 @@ public class TrabajoAreaService {
     /** Con {@code todas} se consulta la planta completa; si no, los productos con trabajo del área, con su ruta completa. */
     @Transactional(readOnly=true)
     public List<TrabajoAreaDTO> listar(String email,boolean todas) {
-        Long areaId=todas?null:areaUsuario(email).getId();
-        return operacionRepository.findTrabajoActivo(areaId,
+        Alcance alcance=alcance(email,todas);
+        return operacionRepository.findTrabajoActivo(alcance.todas(),alcance.ids(),
                 Set.of(EstadoOrdenProduccion.LIBERADA,EstadoOrdenProduccion.EN_PROCESO))
-                .stream().map(operacion->mapear(operacion,areaId)).toList();
+                .stream().map(operacion->mapear(operacion,alcance)).toList();
     }
 
     @Transactional(readOnly=true)
     public TrabajoAreaDTO.Resumen resumen(String email,boolean todas) {
-        AreaTrabajoModel area=todas?null:areaUsuario(email);
-        Long areaId=area==null?null:area.getId();
+        Alcance alcance=alcance(email,todas);
         LocalDate hoy=LocalDate.now(PLANTA);
-        var recientes=avanceRepository.findRecientes(areaId,PageRequest.of(0,10)).stream().map(a->{
+        var recientes=avanceRepository.findRecientes(alcance.todas(),alcance.ids(),PageRequest.of(0,10)).stream().map(a->{
             var op=a.getOperacionOrden();
             return new TrabajoAreaDTO.Avance(a.getId(),op.getDetalle().getOrden().getFolio(),op.getDetalle().getNombreSnapshot(),
-                op.getNombreSnapshot(),op.getAreaNombreSnapshot(),a.getCantidad(),a.getUsuario(),a.getObservaciones(),a.getFechaRegistro().atZone(ZoneId.systemDefault()).toInstant());
+                op.getNombreSnapshot(),op.getAreaNombreSnapshot(),a.getCantidad(),a.getUsuario(),
+                EmpleadoOpcionDTO.nombreCompleto(a.getEmpleado()),a.getObservaciones(),a.getFechaRegistro().atZone(ZoneId.systemDefault()).toInstant());
         }).toList();
-        return new TrabajoAreaDTO.Resumen(area==null?null:area.getNombre(),
-                avanceRepository.sumarDesde(areaId,inicioDelDia(hoy)),
-                avanceRepository.sumarDesde(areaId,inicioDelDia(hoy.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)))),
+        return new TrabajoAreaDTO.Resumen(alcance.nombre(),
+                avanceRepository.sumarDesde(alcance.todas(),alcance.ids(),inicioDelDia(hoy)),
+                avanceRepository.sumarDesde(alcance.todas(),alcance.ids(),inicioDelDia(hoy.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)))),
                 recientes);
     }
 
@@ -134,7 +153,10 @@ public class TrabajoAreaService {
      */
     @Transactional
     public List<TrabajoAreaDTO> registrar(TrabajoAreaDTO.Registro solicitud,String email,boolean todas) {
-        Long areaId=todas?null:areaUsuario(email).getId();
+        Alcance alcance=alcance(email,todas);
+        EmpleadoModel trabajador=empleadoRepository.findById(solicitud.empleadoId())
+                .filter(e->Boolean.TRUE.equals(e.getActivo()))
+                .orElseThrow(()->new ValidationException("Elige un trabajador activo"));
         UUID solicitudId;
         try { solicitudId=UUID.fromString(solicitud.solicitudId()); }
         catch(IllegalArgumentException ex) { throw new ValidationException("Identificador de avance inválido"); }
@@ -150,25 +172,29 @@ public class TrabajoAreaService {
                 BigDecimal cantidad=cantidades.get(operacion.getId());
                 if(cantidad==null) continue;
                 solicitadas.add(operacion);
-                if(aplicar(orden,operacion,cantidad,solicitudId,solicitud.observaciones(),email,areaId)) registradas.add(operacion);
+                if(aplicar(orden,operacion,cantidad,solicitudId,solicitud.observaciones(),email,trabajador,alcance)) registradas.add(operacion);
             }
         }
         if(solicitadas.size()!=cantidades.size()) throw new ResourceNotFoundException("Operación de producción no encontrada");
         registradas.forEach(operacion->notificarSiguiente(operacion.getDetalle().getOrden(),operacion));
-        return solicitadas.stream().map(operacion->mapear(operacion,areaId)).toList();
+        return solicitadas.stream().map(operacion->mapear(operacion,alcance)).toList();
     }
 
     /** Devuelve false si esta misma captura ya se había guardado. */
     private boolean aplicar(OrdenProduccionModel orden,OrdenProduccionOperacionModel operacion,BigDecimal cantidad,
-            UUID solicitudId,String observaciones,String email,Long areaId) {
+            UUID solicitudId,String observaciones,String email,EmpleadoModel trabajador,Alcance alcance) {
         String nombre=operacion.getNombreSnapshot();
-        if(!esPropia(operacion,areaId)) throw new ValidationException(nombre+" no pertenece a tu área");
+        var area=operacion.getAreaTrabajo();
+        if(!alcance.ve(area)) throw new ValidationException(nombre+" no pertenece a tu área");
+        if(!alcance.registra(area))
+            throw new ValidationException("Sólo el responsable de "+operacion.getAreaNombreSnapshot()+" registra sus avances");
         String avanceId=UUID.nameUUIDFromBytes((solicitudId+":"+operacion.getId()).getBytes(StandardCharsets.UTF_8)).toString();
         var anterior=avanceRepository.findBySolicitudId(avanceId);
         if(anterior.isPresent()) {
             var evento=anterior.get();
             if(evento.getCantidad().compareTo(cantidad)!=0 || !evento.getUsuario().equals(email)
-                    || !Objects.equals(evento.getObservaciones(),observaciones))
+                    || !Objects.equals(evento.getObservaciones(),observaciones)
+                    || evento.getEmpleado()==null || !evento.getEmpleado().getId().equals(trabajador.getId()))
                 throw new ValidationException("El identificador de avance ya se usó con otros datos");
             return false;
         }
@@ -190,28 +216,64 @@ public class TrabajoAreaService {
         orden.setActualizadoPor(email);
         avanceRepository.save(OrdenProduccionAvanceOperacionModel.builder()
                 .operacionOrden(operacion).solicitudId(avanceId).cantidad(cantidad)
-                .usuario(email).observaciones(observaciones).build());
+                .usuario(email).empleado(trabajador).observaciones(observaciones).build());
         operacionRepository.save(operacion);
         ordenRepository.save(orden);
         return true;
     }
 
-    private boolean esPropia(OrdenProduccionOperacionModel op,Long areaId) {
-        return op.getAreaTrabajo()!=null && (areaId==null || op.getAreaTrabajo().getId().equals(areaId));
+    /** Trabajadores que pueden aparecer en un avance: los de las áreas que el usuario registra. */
+    @Transactional(readOnly=true)
+    public List<EmpleadoOpcionDTO> trabajadores(String email,boolean todas) {
+        Alcance alcance=alcance(email,todas);
+        var empleados=alcance.registrables()==null?empleadoRepository.findByActivo(true)
+                :alcance.registrables().isEmpty()?List.<EmpleadoModel>of()
+                :empleadoRepository.findByActivoTrueAndAreaTrabajoIdIn(alcance.registrables());
+        return empleados.stream().map(EmpleadoOpcionDTO::de)
+                .sorted(Comparator.comparing(EmpleadoOpcionDTO::nombre,String.CASE_INSENSITIVE_ORDER)).toList();
+    }
+
+    Alcance alcance(String email,boolean todas) {
+        if(todas) return Alcance.PLANTA;
+        var empleado=usuarioRepository.findByEmail(email)
+                .orElseThrow(()->new ResourceNotFoundException("Usuario no encontrado")).getEmpleado();
+        if(empleado==null) throw new ValidationException("Tu usuario necesita un empleado con área de trabajo activa");
+        Set<Long> visibles=new LinkedHashSet<>(), registrables=new LinkedHashSet<>();
+        List<String> nombres=new ArrayList<>();
+        var propia=empleado.getAreaTrabajo();
+        if(propia!=null && Boolean.TRUE.equals(propia.getActivo())) {
+            visibles.add(propia.getId());
+            nombres.add(propia.getNombre());
+            if(!tieneResponsable(propia) || esResponsable(propia,empleado)) registrables.add(propia.getId());
+        }
+        for(var area:areaRepository.findACargoDe(empleado.getId())) {
+            if(visibles.add(area.getId())) nombres.add(area.getNombre());
+            registrables.add(area.getId());
+        }
+        if(visibles.isEmpty()) throw new ValidationException("Tu usuario necesita un empleado con área de trabajo activa");
+        return new Alcance(String.join(", ",nombres),visibles,registrables);
+    }
+
+    /** Un responsable dado de baja no cuenta: el área vuelve a registrarse como si no tuviera. */
+    private static boolean tieneResponsable(AreaTrabajoModel area) {
+        return activo(area.getResponsable()) || activo(area.getSuplente());
+    }
+
+    private static boolean esResponsable(AreaTrabajoModel area,EmpleadoModel empleado) {
+        return mismo(area.getResponsable(),empleado) || mismo(area.getSuplente(),empleado);
+    }
+
+    private static boolean activo(EmpleadoModel empleado) {
+        return empleado!=null && Boolean.TRUE.equals(empleado.getActivo());
+    }
+
+    private static boolean mismo(EmpleadoModel a,EmpleadoModel b) {
+        return a!=null && b!=null && a.getId()!=null && a.getId().equals(b.getId());
     }
 
     /** Medianoche en la planta, expresada en la hora del servidor, que guarda en UTC. */
     private LocalDateTime inicioDelDia(LocalDate dia) {
         return dia.atStartOfDay(PLANTA).withZoneSameInstant(ZoneId.systemDefault()).toLocalDateTime();
-    }
-
-    private AreaTrabajoModel areaUsuario(String email) {
-        var usuario=usuarioRepository.findByEmail(email)
-                .orElseThrow(()->new ResourceNotFoundException("Usuario no encontrado"));
-        if(usuario.getEmpleado()==null || usuario.getEmpleado().getAreaTrabajo()==null
-                || !Boolean.TRUE.equals(usuario.getEmpleado().getAreaTrabajo().getActivo()))
-            throw new ValidationException("Tu usuario necesita un empleado con área de trabajo activa");
-        return usuario.getEmpleado().getAreaTrabajo();
     }
 
     private BigDecimal completada(OrdenProduccionOperacionModel op) {
@@ -231,7 +293,7 @@ public class TrabajoAreaService {
         return recibido.subtract(completada(op)).max(BigDecimal.ZERO);
     }
 
-    private TrabajoAreaDTO mapear(OrdenProduccionOperacionModel op,Long areaId) {
+    private TrabajoAreaDTO mapear(OrdenProduccionOperacionModel op,Alcance alcance) {
         var detalle=op.getDetalle();
         var orden=detalle.getOrden();
         var materiales=detalle.getMateriales().stream()
@@ -244,6 +306,7 @@ public class TrabajoAreaService {
                 op.getNombreSnapshot(),op.getSecuencia(),op.getEstado().name(),
                 detalle.getCantidadPlaneada(),completada(op),disponible(op),
                 op.getRepeticionesPlaneadas(),op.getInstruccionesSnapshot(),op.getCortesSnapshot(),
-                op.getDoblecesSnapshot(),op.getCalidadSnapshot(),orden.getFechaCompromiso(),materiales,esPropia(op,areaId));
+                op.getDoblecesSnapshot(),op.getCalidadSnapshot(),orden.getFechaCompromiso(),materiales,
+                alcance.ve(op.getAreaTrabajo()),alcance.registra(op.getAreaTrabajo()));
     }
 }

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,7 +38,6 @@ import com.mobilesco.mobilesco_back.modules.producto.infrastructure.out.persiste
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.out.persistence.repositories.ProductoOperacionRepository;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.out.persistence.repositories.ProductoRepository;
 import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.ResourceNotFoundException;
-import com.mobilesco.mobilesco_back.modules.subfamilia.domain.models.SubfamiliaModel;
 import com.mobilesco.mobilesco_back.modules.unidadmedida.domain.models.UnidadMedidaModel;
 
 @ExtendWith(MockitoExtension.class)
@@ -48,6 +48,7 @@ class ProductoServiceCatalogoPublicoTest {
     @Mock NivelRepository nivelRepository;
     @Mock ColorRepository colorRepository;
     @Mock MaterialRepository materialRepository;
+    @Mock com.mobilesco.mobilesco_back.modules.complemento.infrastructure.out.persistence.repositories.ComplementoModeloRepository complementoModeloRepository;
     @Mock ProductoInsumoRepository productoInsumoRepository;
     @Mock ProductoOperacionRepository productoOperacionRepository;
     @Mock ImagenService imagenService;
@@ -59,8 +60,6 @@ class ProductoServiceCatalogoPublicoTest {
 
     FamiliaModel familiaRoperos;
     FamiliaModel familiaSalas;
-    SubfamiliaModel subfamiliaTresPuertas;
-    SubfamiliaModel subfamiliaDosPuertas;
     ColorModel negro;
     ColorModel blanco;
     NivelModel grande;
@@ -72,22 +71,20 @@ class ProductoServiceCatalogoPublicoTest {
     @BeforeEach
     void setUp() {
         service = new ProductoService(productoRepository, modeloRepository, nivelRepository,
-                colorRepository, materialRepository, productoInsumoRepository,
+                colorRepository, materialRepository, complementoModeloRepository, productoInsumoRepository,
                 productoOperacionRepository, imagenService, costoIndirectoService,
                 productoPlantillaModeloService, cotizacionRepository);
 
         familiaRoperos = familia(1L, "Roperos");
         familiaSalas = familia(2L, "Salas");
-        subfamiliaTresPuertas = subfamilia(7L, "Roperos 3 puertas");
-        subfamiliaDosPuertas = subfamilia(8L, "Roperos 2 puertas");
         negro = color(1L, "Negro", "#000000");
         blanco = color(2L, "Blanco", "#FFFFFF");
         grande = nivel(2L, "Grande");
         chico = nivel(3L, "Chico");
 
-        ropero = modelo(10L, "Ropero Monarca", familiaRoperos, subfamiliaTresPuertas);
-        roperoDos = modelo(11L, "Ropero Colonial", familiaRoperos, subfamiliaDosPuertas);
-        sala = modelo(12L, "Sala Praga", familiaSalas, null);
+        ropero = modelo(10L, "Ropero Monarca", familiaRoperos);
+        roperoDos = modelo(11L, "Ropero Colonial", familiaRoperos);
+        sala = modelo(12L, "Sala Praga", familiaSalas);
     }
 
     @Test
@@ -155,7 +152,7 @@ class ProductoServiceCatalogoPublicoTest {
                 variante(101L, roperoDos, blanco, grande),
                 variante(102L, sala, negro, grande)));
 
-        List<ModeloCatalogoPublicoDTO> resultado = service.listarCatalogoPublico(null, null, null, null);
+        List<ModeloCatalogoPublicoDTO> resultado = service.listarCatalogoPublico(null, null, null);
 
         assertEquals(3, resultado.size());
     }
@@ -168,7 +165,7 @@ class ProductoServiceCatalogoPublicoTest {
                 variante(100L, ropero, negro, chico),
                 variante(102L, sala, negro, grande)));
 
-        assertEquals(List.of(10L), service.listarCatalogoPublico(null, null, null, null)
+        assertEquals(List.of(10L), service.listarCatalogoPublico(null, null, null)
                 .stream().map(ModeloCatalogoPublicoDTO::getModeloId).toList());
     }
 
@@ -181,19 +178,16 @@ class ProductoServiceCatalogoPublicoTest {
     }
 
     @Test
-    void filtraPorFamiliaYSubfamilia() {
+    void filtraPorFamilia() {
         when(modeloRepository.findByActivo(true)).thenReturn(List.of(ropero, roperoDos, sala));
         when(productoRepository.findByActivoTrue()).thenReturn(List.of(
                 variante(100L, ropero, negro, chico),
                 variante(101L, roperoDos, blanco, grande),
                 variante(102L, sala, negro, grande)));
 
-        List<ModeloCatalogoPublicoDTO> porFamilia = service.listarCatalogoPublico(1L, null, null, null);
-        List<ModeloCatalogoPublicoDTO> porSubfamilia = service.listarCatalogoPublico(1L, 7L, null, null);
+        List<ModeloCatalogoPublicoDTO> porFamilia = service.listarCatalogoPublico(1L, null, null);
 
-        assertEquals(2, porFamilia.size());
-        assertEquals(1, porSubfamilia.size());
-        assertEquals(10L, porSubfamilia.get(0).getModeloId());
+        assertEquals(List.of(10L, 11L), porFamilia.stream().map(ModeloCatalogoPublicoDTO::getModeloId).toList());
     }
 
     @Test
@@ -204,8 +198,8 @@ class ProductoServiceCatalogoPublicoTest {
                 variante(100L, ropero, negro, chico),
                 variante(101L, ropero, blanco, grande)));
 
-        List<ModeloCatalogoPublicoDTO> negroChico = service.listarCatalogoPublico(null, null, 1L, 3L);
-        List<ModeloCatalogoPublicoDTO> negroGrande = service.listarCatalogoPublico(null, null, 1L, 2L);
+        List<ModeloCatalogoPublicoDTO> negroChico = service.listarCatalogoPublico(null, 1L, 3L);
+        List<ModeloCatalogoPublicoDTO> negroGrande = service.listarCatalogoPublico(null, 1L, 2L);
 
         assertEquals(1, negroChico.size());
         assertTrue(negroGrande.isEmpty());
@@ -216,8 +210,8 @@ class ProductoServiceCatalogoPublicoTest {
         when(modeloRepository.findByActivo(true)).thenReturn(List.of(ropero));
         when(productoRepository.findByActivoTrue()).thenReturn(List.of());
 
-        assertTrue(service.listarCatalogoPublico(null, null, 1L, null).isEmpty());
-        assertTrue(service.listarCatalogoPublico(null, null, null, null).isEmpty());
+        assertTrue(service.listarCatalogoPublico(null, 1L, null).isEmpty());
+        assertTrue(service.listarCatalogoPublico(null, null, null).isEmpty());
     }
 
     @Test
@@ -229,7 +223,7 @@ class ProductoServiceCatalogoPublicoTest {
                 variante(101L, ropero, negro, grande),
                 variante(102L, roperoDos, blanco, grande)));
 
-        CatalogoFacetasDTO facetas = service.obtenerFacetasPublicas(null, null);
+        CatalogoFacetasDTO facetas = service.obtenerFacetasPublicas(null);
 
         CatalogoFacetasDTO.ColorFacetaDTO facetaNegro = facetas.getColores().stream()
                 .filter(c -> c.getId().equals(1L)).findFirst().orElseThrow();
@@ -242,19 +236,49 @@ class ProductoServiceCatalogoPublicoTest {
     }
 
     @Test
-    void facetasDeSubfamiliaRespetanSoloFamilia() {
+    void facetasSeAcotanALaFamiliaYYaNoTraenSubfamilias() {
         when(modeloRepository.findByActivo(true)).thenReturn(List.of(ropero, roperoDos, sala));
         when(productoRepository.findByActivoTrue()).thenReturn(List.of(
                 variante(100L, ropero, negro, chico),
+                variante(101L, roperoDos, blanco, grande),
+                variante(102L, sala, negro, grande)));
+
+        CatalogoFacetasDTO facetas = service.obtenerFacetasPublicas(2L);
+
+        assertTrue(facetas.getSubfamilias().isEmpty());
+        assertEquals(List.of(1L), facetas.getColores().stream().map(CatalogoFacetasDTO.ColorFacetaDTO::getId).toList());
+    }
+
+    @Test
+    void laWebSoloMuestraMueblesConFotoDelModeloODeUnaVariante() {
+        ropero.setUrlImagen("/uploads/modelos/ropero.webp");
+        when(modeloRepository.findByActivo(true)).thenReturn(List.of(ropero, roperoDos, sala));
+        when(productoRepository.findByActivoTrue()).thenReturn(List.of(
+                variante(100L, ropero, negro, chico),
+                variante(101L, roperoDos, blanco, grande),
+                variante(102L, sala, negro, grande)));
+        when(imagenService.idsDeProductosConImagen()).thenReturn(Set.of(101L));
+
+        List<Long> web = service.listarCatalogoPublico(null, null, null, true)
+                .stream().map(ModeloCatalogoPublicoDTO::getModeloId).toList();
+        List<Long> erp = service.listarCatalogoPublico(null, null, null, false)
+                .stream().map(ModeloCatalogoPublicoDTO::getModeloId).toList();
+
+        assertEquals(List.of(10L, 11L), web);
+        assertEquals(List.of(10L, 11L, 12L), erp);
+    }
+
+    @Test
+    void facetasDeLaWebNoCuentanMueblesSinFoto() {
+        when(modeloRepository.findByActivo(true)).thenReturn(List.of(ropero, roperoDos));
+        when(productoRepository.findByActivoTrue()).thenReturn(List.of(
+                variante(100L, ropero, negro, chico),
                 variante(101L, roperoDos, blanco, grande)));
+        when(imagenService.idsDeProductosConImagen()).thenReturn(Set.of(100L));
 
-        // Con subfamilia 7 seleccionada, la faceta de subfamilias sigue listando las hermanas de la familia 1
-        CatalogoFacetasDTO facetas = service.obtenerFacetasPublicas(1L, 7L);
+        CatalogoFacetasDTO facetas = service.obtenerFacetasPublicas(null, true);
 
-        assertEquals(2, facetas.getSubfamilias().size());
-        // pero colores/tamanos si se acotan a la subfamilia 7 (solo el ropero Monarca)
-        assertEquals(1, facetas.getColores().size());
-        assertEquals(1L, facetas.getColores().get(0).getId());
+        assertEquals(List.of(1L), facetas.getColores().stream().map(CatalogoFacetasDTO.ColorFacetaDTO::getId).toList());
     }
 
     private FamiliaModel familia(Long id, String nombre) {
@@ -267,13 +291,6 @@ class ProductoServiceCatalogoPublicoTest {
         linea.setActivo(true);
         f.setLinea(linea);
         return f;
-    }
-
-    private SubfamiliaModel subfamilia(Long id, String nombre) {
-        SubfamiliaModel s = new SubfamiliaModel();
-        s.setId(id);
-        s.setNombre(nombre);
-        return s;
     }
 
     private ColorModel color(Long id, String nombre, String hex) {
@@ -291,13 +308,12 @@ class ProductoServiceCatalogoPublicoTest {
         return n;
     }
 
-    private ModeloModel modelo(Long id, String nombre, FamiliaModel familia, SubfamiliaModel subfamilia) {
+    private ModeloModel modelo(Long id, String nombre, FamiliaModel familia) {
         ModeloModel m = new ModeloModel();
         m.setId(id);
         m.setNombre(nombre);
         m.setActivo(true);
         m.setFamilia(familia);
-        m.setSubfamilia(subfamilia);
         return m;
     }
 

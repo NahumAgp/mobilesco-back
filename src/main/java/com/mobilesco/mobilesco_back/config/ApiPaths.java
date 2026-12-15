@@ -30,11 +30,11 @@ public final class ApiPaths {
     //  PRODUCTOS
     public static final String LINEAS = API_VERSION + "/lineas"; 
     public static final String FAMILIAS = API_VERSION + "/familias";
-    public static final String SUBFAMILIAS = API_VERSION + "/subfamilias";
     public static final String MODELOS = API_VERSION + "/modelos";
     public static final String NIVELES = API_VERSION + "/niveles";
     public static final String COLORES = API_VERSION + "/colores";
     public static final String MATERIALES = API_VERSION + "/materiales";
+    public static final String COMPLEMENTOS_PRODUCTO = API_VERSION + "/complementos-producto";
     public static final String IMAGENES = API_VERSION + "/imagenes";
     
     public static final String CATEGORIA = API_VERSION + "/categorias";

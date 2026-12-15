@@ -24,7 +24,6 @@ import com.mobilesco.mobilesco_back.modules.nivel.domain.models.NivelModel;
 import com.mobilesco.mobilesco_back.modules.producto.domain.models.ProductoModel;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.ProductoSkuValidacionResponseDTO;
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.out.persistence.repositories.ProductoRepository;
-import com.mobilesco.mobilesco_back.modules.subfamilia.domain.models.SubfamiliaModel;
 
 @ExtendWith(MockitoExtension.class)
 class ProductoSkuValidacionServiceTest {
@@ -47,8 +46,56 @@ class ProductoSkuValidacionServiceTest {
 
         assertEquals(1, respuesta.getInconsistentes());
         assertEquals(1, respuesta.getCorregibles());
-        assertEquals("EPUMEM-01-P-AM", respuesta.getDetalles().get(0).getSkuEsperado());
+        assertEquals("EPUM-01-P-AM", respuesta.getDetalles().get(0).getSkuEsperado());
         assertEquals("DESCUADRADO", respuesta.getDetalles().get(0).getEstado());
+    }
+
+    @Test
+    void aceptaElSkuConLaLetraDeLaSubfamiliaAnteriorYLaConservaAlCorregir() {
+        ProductoModel conLetra = producto(1L, "EPUMEM-01-P-AM");
+        ProductoModel conLetraDescuadrado = producto(2L, "EPUMEM-01-P-ROJ");
+        conLetraDescuadrado.getColor().setCodigo("AZ");
+        when(productoRepository.findAllByOrderByIdAsc()).thenReturn(List.of(conLetra, conLetraDescuadrado));
+
+        ProductoSkuValidacionResponseDTO respuesta = service.validar();
+
+        assertEquals(1, respuesta.getCorrectos());
+        assertEquals(1, respuesta.getCorregibles());
+        assertEquals(2L, respuesta.getDetalles().get(0).getProductoId());
+        assertEquals("EPUMEM-01-P-AZ", respuesta.getDetalles().get(0).getSkuEsperado());
+    }
+
+    @Test
+    void elSkuDeUnProductoConComplementosLlevaCadaUnoEnElOrdenDeSuTipo() {
+        var paleta = complemento(1L, 1, "GF", "NAT");
+        var asiento = complemento(2L, 2, "AC", "NE");
+        ProductoModel correcto = producto(1L, "EPUM-01-P-AM-GF-NAT-AC-NE");
+        correcto.getComplementos().addAll(List.of(asiento, paleta));
+        ProductoModel sinBloque = producto(2L, "EPUM-01-P-AM");
+        sinBloque.getComplementos().add(paleta);
+        when(productoRepository.findAllByOrderByIdAsc()).thenReturn(List.of(correcto, sinBloque));
+
+        ProductoSkuValidacionResponseDTO respuesta = service.validar();
+
+        assertEquals(1, respuesta.getCorrectos());
+        assertEquals("EPUM-01-P-AM-GF-NAT", respuesta.getDetalles().get(0).getSkuEsperado());
+    }
+
+    private com.mobilesco.mobilesco_back.modules.complemento.domain.models.ProductoComplementoModel complemento(
+            Long tipoId, int orden, String codigo, String colorCodigo) {
+        var tipo = new com.mobilesco.mobilesco_back.modules.complemento.domain.models.ComplementoTipoModel();
+        tipo.setId(tipoId);
+        tipo.setOrden(orden);
+        var modelo = new com.mobilesco.mobilesco_back.modules.complemento.domain.models.ComplementoModeloModel();
+        modelo.setCodigo(codigo);
+        modelo.setTipo(tipo);
+        var color = new com.mobilesco.mobilesco_back.modules.color.domain.models.ColorModel();
+        color.setCodigo(colorCodigo);
+        var item = new com.mobilesco.mobilesco_back.modules.complemento.domain.models.ProductoComplementoModel();
+        item.setTipo(tipo);
+        item.setModelo(modelo);
+        item.setColor(color);
+        return item;
     }
 
     @Test
@@ -83,7 +130,7 @@ class ProductoSkuValidacionServiceTest {
 
         ProductoSkuValidacionResponseDTO respuesta = service.corregir();
 
-        assertEquals("EPUMEM-01-P-AM", producto.getSku());
+        assertEquals("EPUM-01-P-AM", producto.getSku());
         assertEquals(1, respuesta.getActualizados());
         assertEquals(1, respuesta.getCorrectos());
         verify(productoRepository, times(2)).saveAllAndFlush(anyList());
@@ -99,16 +146,11 @@ class ProductoSkuValidacionServiceTest {
         familia.setCodigo("PU");
         familia.setLinea(linea);
 
-        SubfamiliaModel subfamilia = new SubfamiliaModel();
-        subfamilia.setId(3L);
-        subfamilia.setCodigo("ME");
-        subfamilia.setFamilia(familia);
-
         ModeloModel modelo = new ModeloModel();
         modelo.setId(4L);
         modelo.setCodigo("M");
         modelo.setFamilia(familia);
-        modelo.setSubfamilia(subfamilia);
+        modelo.setSkuSubfamiliaAnterior("ME");
 
         NivelModel nivel = new NivelModel();
         nivel.setId(5L);
