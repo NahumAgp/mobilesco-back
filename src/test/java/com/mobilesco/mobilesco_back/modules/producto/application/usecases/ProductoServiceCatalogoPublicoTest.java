@@ -48,6 +48,7 @@ class ProductoServiceCatalogoPublicoTest {
     @Mock NivelRepository nivelRepository;
     @Mock ColorRepository colorRepository;
     @Mock MaterialRepository materialRepository;
+    @Mock com.mobilesco.mobilesco_back.modules.complemento.infrastructure.out.persistence.repositories.ComplementoModeloRepository complementoModeloRepository;
     @Mock ProductoInsumoRepository productoInsumoRepository;
     @Mock ProductoOperacionRepository productoOperacionRepository;
     @Mock ImagenService imagenService;
@@ -70,7 +71,7 @@ class ProductoServiceCatalogoPublicoTest {
     @BeforeEach
     void setUp() {
         service = new ProductoService(productoRepository, modeloRepository, nivelRepository,
-                colorRepository, materialRepository, productoInsumoRepository,
+                colorRepository, materialRepository, complementoModeloRepository, productoInsumoRepository,
                 productoOperacionRepository, imagenService, costoIndirectoService,
                 productoPlantillaModeloService, cotizacionRepository);
 

@@ -66,6 +66,39 @@ class ProductoSkuValidacionServiceTest {
     }
 
     @Test
+    void elSkuDeUnProductoConComplementosLlevaCadaUnoEnElOrdenDeSuTipo() {
+        var paleta = complemento(1L, 1, "GF", "NAT");
+        var asiento = complemento(2L, 2, "AC", "NE");
+        ProductoModel correcto = producto(1L, "EPUM-01-P-AM-GF-NAT-AC-NE");
+        correcto.getComplementos().addAll(List.of(asiento, paleta));
+        ProductoModel sinBloque = producto(2L, "EPUM-01-P-AM");
+        sinBloque.getComplementos().add(paleta);
+        when(productoRepository.findAllByOrderByIdAsc()).thenReturn(List.of(correcto, sinBloque));
+
+        ProductoSkuValidacionResponseDTO respuesta = service.validar();
+
+        assertEquals(1, respuesta.getCorrectos());
+        assertEquals("EPUM-01-P-AM-GF-NAT", respuesta.getDetalles().get(0).getSkuEsperado());
+    }
+
+    private com.mobilesco.mobilesco_back.modules.complemento.domain.models.ProductoComplementoModel complemento(
+            Long tipoId, int orden, String codigo, String colorCodigo) {
+        var tipo = new com.mobilesco.mobilesco_back.modules.complemento.domain.models.ComplementoTipoModel();
+        tipo.setId(tipoId);
+        tipo.setOrden(orden);
+        var modelo = new com.mobilesco.mobilesco_back.modules.complemento.domain.models.ComplementoModeloModel();
+        modelo.setCodigo(codigo);
+        modelo.setTipo(tipo);
+        var color = new com.mobilesco.mobilesco_back.modules.color.domain.models.ColorModel();
+        color.setCodigo(colorCodigo);
+        var item = new com.mobilesco.mobilesco_back.modules.complemento.domain.models.ProductoComplementoModel();
+        item.setTipo(tipo);
+        item.setModelo(modelo);
+        item.setColor(color);
+        return item;
+    }
+
+    @Test
     void bloqueaClasificacionIncompletaSinInventarCodigo() {
         ProductoModel producto = producto(1L, "ANTERIOR");
         producto.setColor(null);
