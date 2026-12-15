@@ -1,5 +1,6 @@
 package com.mobilesco.mobilesco_back.modules.areatrabajo.infrastructure.in.api.controllers;
 
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.http.HttpStatus;
@@ -22,6 +23,7 @@ import com.mobilesco.mobilesco_back.modules.areatrabajo.domain.models.AreaTrabaj
 import com.mobilesco.mobilesco_back.modules.areatrabajo.infrastructure.in.api.dtos.AreaTrabajoCreateDTO;
 import com.mobilesco.mobilesco_back.modules.areatrabajo.infrastructure.in.api.dtos.AreaTrabajoResponseDTO;
 import com.mobilesco.mobilesco_back.modules.areatrabajo.infrastructure.in.api.dtos.AreaTrabajoUpdateDTO;
+import com.mobilesco.mobilesco_back.modules.areatrabajo.infrastructure.in.api.dtos.EmpleadoOpcionDTO;
 import com.mobilesco.mobilesco_back.modules.shared.infrastructure.sort.TypeSafeSorts;
 
 import jakarta.validation.Valid;
@@ -65,6 +67,12 @@ public class AreaTrabajoController {
     @PreAuthorize(PERMISO_CONSULTA_AREAS_PARA_SALIDAS)
     public ResponseEntity<Map<String, String>> sugerirCodigo(@RequestParam String nombre) {
         return ResponseEntity.ok(Map.of("codigo", areaTrabajoService.sugerirCodigo(nombre)));
+    }
+
+    @GetMapping("/empleados-activos")
+    @PreAuthorize(PERMISO_GESTION_AREAS)
+    public List<EmpleadoOpcionDTO> empleadosActivos() {
+        return areaTrabajoService.listarEmpleadosActivos();
     }
 
     @GetMapping("/{id}")
