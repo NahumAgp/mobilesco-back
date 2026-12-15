@@ -121,6 +121,8 @@ public class PermissionEnforcementFilter extends OncePerRequestFilter {
         // Imprimir un formato sólo anota en qué hoja salió: basta con poder ver la venta.
         if (path.matches("/api/v1/pedidos-venta/[^/]+/folios-hoja") && HttpMethod.POST.matches(method)) return null;
         if (path.startsWith("/api/v1/insumos/conjuntos")) return resolveInputSetAction(method);
+        // La carga desde Excel crea y modifica: el servicio revisa crear, editar, ajustes de stock y costos por renglón.
+        if (path.startsWith("/api/v1/insumos/importacion")) return null;
         if (path.matches(".*/productos/[^/]+/(insumos|operaciones)(/.*)?$")) return "ACTION_PRODUCTS_BOM";
         if (path.endsWith("/ajustar-stock")) return "ACTION_STOCK_ADJUSTMENTS";
         if (path.endsWith("/costo-cotizacion") || path.endsWith("/costos")) return "ACTION_INSUMOS_COSTS";

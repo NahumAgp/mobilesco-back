@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.util.StringUtils;
 
 import com.mobilesco.mobilesco_back.config.ApiPaths;
@@ -28,6 +29,7 @@ import com.mobilesco.mobilesco_back.modules.insumo.infrastructure.in.api.dtos.In
 import com.mobilesco.mobilesco_back.modules.insumo.infrastructure.in.api.dtos.InsumoEstadoUpdateDTO;
 import com.mobilesco.mobilesco_back.modules.insumo.infrastructure.in.api.dtos.InsumoResponseDTO;
 import com.mobilesco.mobilesco_back.modules.insumo.infrastructure.in.api.dtos.InsumoUpdateDTO;
+import com.mobilesco.mobilesco_back.modules.insumo.application.usecases.ImportacionInsumosService;
 import com.mobilesco.mobilesco_back.modules.insumo.application.usecases.InsumoService;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -49,6 +51,38 @@ public class InsumoController {
             "hasAuthority('VIEW_INVENTORY') and hasAuthority('ACTION_STOCK_ADJUSTMENTS')";
 
     private final InsumoService insumoService;
+    private final ImportacionInsumosService importacionInsumosService;
+
+    @Operation(summary = "Plantilla de Excel para dar de alta o modificar insumos",
+            description = "Con conInsumos=true trae el catálogo actual para editarlo")
+    @GetMapping("/importacion/plantilla")
+    @PreAuthorize(ROLES_GESTION_INSUMOS)
+    public ResponseEntity<byte[]> plantillaImportacion(@RequestParam(defaultValue = "false") boolean conInsumos) {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\""
+                        + (conInsumos ? "insumos-para-editar.xlsx" : "plantilla-insumos.xlsx") + "\"")
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(importacionInsumosService.plantilla(conInsumos));
+    }
+
+    @Operation(summary = "Revisar una carga de insumos sin guardar nada")
+    @PostMapping(value = "/importacion/vista-previa", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize(ROLES_GESTION_INSUMOS)
+    public ImportacionInsumosService.Resultado vistaPreviaImportacion(
+            @RequestParam("archivo") MultipartFile archivo,
+            @RequestParam(defaultValue = "false") boolean ajustarExistencias) {
+        return importacionInsumosService.procesar(archivo, false, ajustarExistencias);
+    }
+
+    @Operation(summary = "Crear y modificar insumos desde Excel",
+            description = "Aplica los renglones sin errores; cada renglón se guarda por separado")
+    @PostMapping(value = "/importacion", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize(ROLES_GESTION_INSUMOS)
+    public ImportacionInsumosService.Resultado importar(
+            @RequestParam("archivo") MultipartFile archivo,
+            @RequestParam(defaultValue = "false") boolean ajustarExistencias) {
+        return importacionInsumosService.procesar(archivo, true, ajustarExistencias);
+    }
 
     @Operation(summary = "Crear insumo", description = "Crea un nuevo insumo")
     @PostMapping
