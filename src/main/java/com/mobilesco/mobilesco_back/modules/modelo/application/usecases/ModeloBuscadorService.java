@@ -54,7 +54,6 @@ public class ModeloBuscadorService {
                             ? modelo.getUrlImagen() : fotoPorModelo.get(modelo.getId());
                     return new ModeloBuscadorDTO(modelo.getId(), modelo.getCodigo(), modelo.getNombre(),
                             linea == null ? null : linea.getNombre(), familia == null ? null : familia.getNombre(),
-                            modelo.getSubfamilia() == null ? null : modelo.getSubfamilia().getNombre(),
                             foto, skusPorModelo.getOrDefault(modelo.getId(), List.of()));
                 })
                 .toList();

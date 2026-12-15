@@ -20,18 +20,12 @@ import com.mobilesco.mobilesco_back.modules.familia.domain.models.FamiliaModel;
 import com.mobilesco.mobilesco_back.modules.insumo.domain.models.InsumoModel;
 import com.mobilesco.mobilesco_back.modules.material.domain.models.MaterialModel;
 import com.mobilesco.mobilesco_back.modules.operacion.domain.models.OperacionModel;
-import com.mobilesco.mobilesco_back.modules.subfamilia.domain.models.SubfamiliaModel;
 
 @Entity
 @Getter
 @Setter
-@Table(
-    name = "productos_base",
-    uniqueConstraints = {
-        @UniqueConstraint(name = "uk_modelo_clasificacion_codigo", columnNames = {"familia_id", "subfamilia_id", "codigo"}),
-        @UniqueConstraint(name = "uk_modelo_clasificacion_nombre", columnNames = {"familia_id", "subfamilia_id", "nombre"})
-    }
-)
+// El código y el nombre son únicos dentro de la familia; lo valida ModeloService.
+@Table(name = "productos_base")
 public class ModeloModel {
     
     @Id
@@ -70,9 +64,12 @@ public class ModeloModel {
     @JoinColumn(name = "familia_id")
     private FamiliaModel familia;
 
-    @ManyToOne
-    @JoinColumn(name = "subfamilia_id")
-    private SubfamiliaModel subfamilia;
+    /**
+     * Letra de la subfamilia que tuvo el modelo antes de quitar las subfamilias (V47). Los SKU emitidos entonces
+     * la llevan (EP + S + CP-01-P-NE); se reconocen como correctos y la conservan al regenerarse.
+     */
+    @Column(name = "sku_subfamilia_anterior", length = 10)
+    private String skuSubfamiliaAnterior;
 
     @ManyToMany
     @JoinTable(

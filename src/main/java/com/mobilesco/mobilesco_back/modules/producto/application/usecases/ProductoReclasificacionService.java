@@ -30,8 +30,6 @@ import com.mobilesco.mobilesco_back.modules.producto.infrastructure.in.api.dtos.
 import com.mobilesco.mobilesco_back.modules.producto.infrastructure.out.persistence.repositories.ProductoRepository;
 import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.ResourceNotFoundException;
 import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.ValidationException;
-import com.mobilesco.mobilesco_back.modules.subfamilia.domain.models.SubfamiliaModel;
-import com.mobilesco.mobilesco_back.modules.subfamilia.infrastructure.out.persistence.repositories.SubfamiliaRepository;
 
 @Service
 public class ProductoReclasificacionService {
@@ -40,7 +38,6 @@ public class ProductoReclasificacionService {
     private final ModeloRepository modeloRepository;
     private final LineaRepository lineaRepository;
     private final FamiliaRepository familiaRepository;
-    private final SubfamiliaRepository subfamiliaRepository;
     private final NivelRepository nivelRepository;
     private final MaterialRepository materialRepository;
     private final ColorRepository colorRepository;
@@ -51,7 +48,6 @@ public class ProductoReclasificacionService {
             ModeloRepository modeloRepository,
             LineaRepository lineaRepository,
             FamiliaRepository familiaRepository,
-            SubfamiliaRepository subfamiliaRepository,
             NivelRepository nivelRepository,
             MaterialRepository materialRepository,
             ColorRepository colorRepository,
@@ -60,7 +56,6 @@ public class ProductoReclasificacionService {
         this.modeloRepository = modeloRepository;
         this.lineaRepository = lineaRepository;
         this.familiaRepository = familiaRepository;
-        this.subfamiliaRepository = subfamiliaRepository;
         this.nivelRepository = nivelRepository;
         this.materialRepository = materialRepository;
         this.colorRepository = colorRepository;
@@ -82,8 +77,11 @@ public class ProductoReclasificacionService {
             throw new ValidationException(respuesta.getMotivoBloqueo());
         }
 
+        if (cambiaFamilia(contexto)) {
+            // Al cambiar de familia todos sus SKU se regeneran sin la letra de la subfamilia anterior.
+            contexto.modeloDestino().setSkuSubfamiliaAnterior(null);
+        }
         contexto.modeloDestino().setFamilia(contexto.familia());
-        contexto.modeloDestino().setSubfamilia(contexto.subfamilia());
         modeloRepository.save(contexto.modeloDestino());
 
         contexto.productoEditado().setModelo(contexto.modeloDestino());
@@ -127,26 +125,15 @@ public class ProductoReclasificacionService {
                     "La familia seleccionada no pertenece a la línea indicada. Selecciona otra familia o créala en esa línea.");
         }
 
-        SubfamiliaModel subfamilia = null;
-        if (request.getSubfamiliaId() != null) {
-            subfamilia = subfamiliaRepository.findById(request.getSubfamiliaId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Subfamilia no encontrada"));
-            if (subfamilia.getFamilia() == null
-                    || !Objects.equals(subfamilia.getFamilia().getId(), familia.getId())) {
-                throw new ValidationException(
-                        "La subfamilia seleccionada no pertenece a la familia indicada. Selecciona otra subfamilia o créala en esa familia.");
-            }
-        }
-
-        if (existeCodigoEnClasificacion(
-                familia.getId(), subfamilia, modeloDestino.getCodigo(), modeloDestino.getId())) {
+        if (modeloRepository.existsByFamiliaIdAndCodigoIgnoreCaseAndIdNot(
+                familia.getId(), modeloDestino.getCodigo(), modeloDestino.getId())) {
             throw new ValidationException(
-                    "Ya existe otro modelo con el código " + modeloDestino.getCodigo() + " en la subfamilia seleccionada.");
+                    "Ya existe otro modelo con el código " + modeloDestino.getCodigo() + " en la familia seleccionada.");
         }
-        if (existeNombreEnClasificacion(
-                familia.getId(), subfamilia, modeloDestino.getNombre(), modeloDestino.getId())) {
+        if (modeloRepository.existsByFamiliaIdAndNombreIgnoreCaseAndIdNot(
+                familia.getId(), modeloDestino.getNombre(), modeloDestino.getId())) {
             throw new ValidationException(
-                    "Ya existe otro modelo con el nombre " + modeloDestino.getNombre() + " en la subfamilia seleccionada.");
+                    "Ya existe otro modelo con el nombre " + modeloDestino.getNombre() + " en la familia seleccionada.");
         }
 
         List<ProductoModel> productos = new ArrayList<>(productoRepository.findByModeloId(modeloDestino.getId()));
@@ -161,13 +148,12 @@ public class ProductoReclasificacionService {
                 color,
                 linea,
                 familia,
-                subfamilia,
                 productos);
     }
 
     private ProductoReclasificacionResponseDTO construirRespuesta(Contexto contexto) {
-        boolean cambioRuta = !Objects.equals(id(contexto.modeloDestino().getFamilia()), contexto.familia().getId())
-                || !Objects.equals(id(contexto.modeloDestino().getSubfamilia()), id(contexto.subfamilia()));
+        boolean cambioRuta = cambiaFamilia(contexto);
+        String letraAnterior = cambioRuta ? null : contexto.modeloDestino().getSkuSubfamiliaAnterior();
         boolean cambioProducto = !Objects.equals(id(contexto.productoEditado().getModelo()), contexto.modeloDestino().getId())
                 || !Objects.equals(id(contexto.productoEditado().getNivel()), contexto.nivel().getId())
                 || !Objects.equals(id(contexto.productoEditado().getMaterial()), contexto.material().getId())
@@ -185,8 +171,9 @@ public class ProductoReclasificacionService {
             String skuNuevo = generarSku(
                     contexto.linea(),
                     contexto.familia(),
-                    contexto.subfamilia(),
                     contexto.modeloDestino(),
+                    letraAnterior,
+                    producto.getSku(),
                     esProductoEditado ? contexto.nivel() : producto.getNivel(),
                     esProductoEditado ? contexto.material() : producto.getMaterial(),
                     esProductoEditado ? contexto.color() : producto.getColor());
@@ -219,9 +206,8 @@ public class ProductoReclasificacionService {
                 .productoBaseNombre(contexto.modeloDestino().getNombre())
                 .rutaActual(ruta(
                         contexto.modeloOrigen().getFamilia(),
-                        contexto.modeloOrigen().getSubfamilia(),
                         contexto.modeloOrigen()))
-                .rutaDestino(ruta(contexto.familia(), contexto.subfamilia(), contexto.modeloDestino()))
+                .rutaDestino(ruta(contexto.familia(), contexto.modeloDestino()))
                 .variantesAfectadas((int) variantesAfectadas)
                 .permitido(motivo == null)
                 .motivoBloqueo(motivo)
@@ -232,8 +218,9 @@ public class ProductoReclasificacionService {
     private String generarSku(
             LineaModel linea,
             FamiliaModel familia,
-            SubfamiliaModel subfamilia,
             ModeloModel modelo,
+            String letraAnterior,
+            String skuActual,
             NivelModel nivel,
             MaterialModel material,
             ColorModel color) {
@@ -241,26 +228,27 @@ public class ProductoReclasificacionService {
             throw new ValidationException(
                     "Una variante del modelo no tiene categoría, material o color y no puede regenerar su SKU.");
         }
-        String codigoSubfamilia = subfamilia != null ? codigo(subfamilia.getCodigo(), "subfamilia") : "";
-        return (codigo(linea.getCodigo(), "línea")
-                + codigo(familia.getCodigo(), "familia")
-                + codigoSubfamilia
-                + codigo(modelo.getCodigo(), "modelo")
+        return (ProductoService.raizSku(
+                        codigo(linea.getCodigo(), "línea") + codigo(familia.getCodigo(), "familia"),
+                        codigo(modelo.getCodigo(), "modelo"),
+                        letraAnterior,
+                        skuActual)
                 + "-" + codigo(nivel.getCodigo(), "categoría")
                 + "-" + codigo(material.getCodigo(), "material")
                 + "-" + codigo(color.getCodigo(), "color")).toUpperCase(Locale.ROOT);
     }
 
-    private String ruta(FamiliaModel familia, SubfamiliaModel subfamilia, ModeloModel modelo) {
+    private boolean cambiaFamilia(Contexto contexto) {
+        return !Objects.equals(id(contexto.modeloDestino().getFamilia()), contexto.familia().getId());
+    }
+
+    private String ruta(FamiliaModel familia, ModeloModel modelo) {
         if (familia == null || familia.getLinea() == null) return "Sin clasificación";
-        return familia.getLinea().getNombre() + " / " + familia.getNombre() + " / "
-                + (subfamilia != null ? subfamilia.getNombre() : "Sin subfamilia")
-                + " / " + modelo.getNombre();
+        return familia.getLinea().getNombre() + " / " + familia.getNombre() + " / " + modelo.getNombre();
     }
 
     private Long id(Object item) {
         if (item instanceof FamiliaModel familia) return familia.getId();
-        if (item instanceof SubfamiliaModel subfamilia) return subfamilia.getId();
         if (item instanceof ModeloModel modelo) return modelo.getId();
         if (item instanceof NivelModel nivel) return nivel.getId();
         if (item instanceof MaterialModel material) return material.getId();
@@ -275,26 +263,6 @@ public class ProductoReclasificacionService {
         return valor.trim();
     }
 
-    private boolean existeCodigoEnClasificacion(
-            Long familiaId, SubfamiliaModel subfamilia, String codigo, Long modeloId) {
-        if (subfamilia != null) {
-            return modeloRepository.existsBySubfamiliaIdAndCodigoIgnoreCaseAndIdNot(
-                    subfamilia.getId(), codigo, modeloId);
-        }
-        return modeloRepository.existsByFamiliaIdAndSubfamiliaIsNullAndCodigoIgnoreCaseAndIdNot(
-                familiaId, codigo, modeloId);
-    }
-
-    private boolean existeNombreEnClasificacion(
-            Long familiaId, SubfamiliaModel subfamilia, String nombre, Long modeloId) {
-        if (subfamilia != null) {
-            return modeloRepository.existsBySubfamiliaIdAndNombreIgnoreCaseAndIdNot(
-                    subfamilia.getId(), nombre, modeloId);
-        }
-        return modeloRepository.existsByFamiliaIdAndSubfamiliaIsNullAndNombreIgnoreCaseAndIdNot(
-                familiaId, nombre, modeloId);
-    }
-
     private record Contexto(
             ProductoModel productoEditado,
             ModeloModel modeloOrigen,
@@ -304,7 +272,6 @@ public class ProductoReclasificacionService {
             ColorModel color,
             LineaModel linea,
             FamiliaModel familia,
-            SubfamiliaModel subfamilia,
             List<ProductoModel> productos) {
     }
 }

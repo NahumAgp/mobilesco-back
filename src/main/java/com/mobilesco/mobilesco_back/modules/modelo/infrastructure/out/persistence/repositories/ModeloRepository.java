@@ -28,12 +28,6 @@ public interface ModeloRepository extends JpaRepository<ModeloModel, Long> {
 
     boolean existsByFamiliaId(Long familiaId);
 
-    boolean existsBySubfamiliaId(Long subfamiliaId);
-
-    List<ModeloModel> findBySubfamiliaId(Long subfamiliaId);
-
-    List<ModeloModel> findByFamiliaIdAndSubfamiliaIsNull(Long familiaId);
-
     boolean existsByCodigo(String codigo);
 
     boolean existsByFamiliaIdAndCodigoIgnoreCase(Long familiaId, String codigo);
@@ -43,22 +37,6 @@ public interface ModeloRepository extends JpaRepository<ModeloModel, Long> {
     boolean existsByFamiliaIdAndNombreIgnoreCase(Long familiaId, String nombre);
 
     boolean existsByFamiliaIdAndNombreIgnoreCaseAndIdNot(Long familiaId, String nombre, Long id);
-
-    boolean existsBySubfamiliaIdAndCodigoIgnoreCase(Long subfamiliaId, String codigo);
-
-    boolean existsBySubfamiliaIdAndCodigoIgnoreCaseAndIdNot(Long subfamiliaId, String codigo, Long id);
-
-    boolean existsBySubfamiliaIdAndNombreIgnoreCase(Long subfamiliaId, String nombre);
-
-    boolean existsBySubfamiliaIdAndNombreIgnoreCaseAndIdNot(Long subfamiliaId, String nombre, Long id);
-
-    boolean existsByFamiliaIdAndSubfamiliaIsNullAndCodigoIgnoreCase(Long familiaId, String codigo);
-
-    boolean existsByFamiliaIdAndSubfamiliaIsNullAndCodigoIgnoreCaseAndIdNot(Long familiaId, String codigo, Long id);
-
-    boolean existsByFamiliaIdAndSubfamiliaIsNullAndNombreIgnoreCase(Long familiaId, String nombre);
-
-    boolean existsByFamiliaIdAndSubfamiliaIsNullAndNombreIgnoreCaseAndIdNot(Long familiaId, String nombre, Long id);
 
     @Query("SELECT CASE WHEN COUNT(m) > 0 THEN true ELSE false END FROM ModeloModel m JOIN m.materiales material WHERE material.id = :materialId")
     boolean existsByMaterialesId(@Param("materialId") Long materialId);
@@ -76,7 +54,6 @@ public interface ModeloRepository extends JpaRepository<ModeloModel, Long> {
     @Query("""
             SELECT m FROM ModeloModel m
             LEFT JOIN m.familia f
-            LEFT JOIN m.subfamilia sf
             LEFT JOIN f.linea l
             WHERE (:activo IS NULL OR m.activo = :activo)
               AND (:familiaId IS NULL OR f.id = :familiaId)
@@ -88,7 +65,6 @@ public interface ModeloRepository extends JpaRepository<ModeloModel, Long> {
                 OR LOWER(COALESCE(m.descripcion, '')) LIKE LOWER(CONCAT('%', :busqueda, '%'))
                 OR LOWER(COALESCE(m.descripcionCorta, '')) LIKE LOWER(CONCAT('%', :busqueda, '%'))
                 OR LOWER(COALESCE(f.nombre, '')) LIKE LOWER(CONCAT('%', :busqueda, '%'))
-                OR LOWER(COALESCE(sf.nombre, '')) LIKE LOWER(CONCAT('%', :busqueda, '%'))
                 OR LOWER(COALESCE(l.nombre, '')) LIKE LOWER(CONCAT('%', :busqueda, '%'))
               )
             """)

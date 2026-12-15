@@ -49,7 +49,6 @@ public class PermissionEnforcementFilter extends OncePerRequestFilter {
             new Rule("/api/v1/proveedores", "VIEW_SUPPLIERS", "ACTION_SUPPLIERS_CREATE", "ACTION_SUPPLIERS_EDIT", "ACTION_SUPPLIERS_DELETE"),
             new Rule("/api/v1/lineas", "VIEW_PRODUCT_LINES", "ACTION_PRODUCT_LINES_CREATE", "ACTION_PRODUCT_LINES_EDIT", "ACTION_PRODUCT_LINES_DELETE"),
             new Rule("/api/v1/familias", "VIEW_FAMILIES", "ACTION_FAMILIES_CREATE", "ACTION_FAMILIES_EDIT", "ACTION_FAMILIES_DELETE"),
-            new Rule("/api/v1/subfamilias", "VIEW_SUBFAMILIES", "ACTION_SUBFAMILIES_CREATE", "ACTION_SUBFAMILIES_EDIT", "ACTION_SUBFAMILIES_DELETE"),
             new Rule("/api/v1/modelos", "VIEW_MODELS", "ACTION_MODELS_CREATE", "ACTION_MODELS_EDIT", "ACTION_MODELS_DELETE"),
             new Rule("/api/v1/niveles", "VIEW_MODELS", "ACTION_MODELS_CREATE", "ACTION_MODELS_EDIT", "ACTION_MODELS_DELETE"),
             new Rule("/api/v1/categorias", "VIEW_MODELS", "ACTION_MODELS_CREATE", "ACTION_MODELS_EDIT", "ACTION_MODELS_DELETE"),
@@ -164,7 +163,6 @@ public class PermissionEnforcementFilter extends OncePerRequestFilter {
         return switch (view) {
             case "VIEW_PRODUCT_LINES" -> "ACTION_PRODUCT_LINES_STATUS";
             case "VIEW_FAMILIES" -> "ACTION_FAMILIES_STATUS";
-            case "VIEW_SUBFAMILIES" -> "ACTION_SUBFAMILIES_STATUS";
             case "VIEW_MODELS" -> "ACTION_MODELS_STATUS";
             case "VIEW_MATERIALS" -> "ACTION_MATERIALS_STATUS";
             case "VIEW_COLORS" -> "ACTION_COLORS_STATUS";
