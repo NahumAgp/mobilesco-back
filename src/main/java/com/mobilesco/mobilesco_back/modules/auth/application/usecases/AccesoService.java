@@ -12,10 +12,12 @@ import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import com.mobilesco.mobilesco_back.dto.common.PageResponseDTO;
+import com.mobilesco.mobilesco_back.modules.auth.infrastructure.in.api.dtos.InvitacionConsultaDTO;
 import com.mobilesco.mobilesco_back.modules.auth.infrastructure.in.api.dtos.InvitacionUsuarioCreateDTO;
 import com.mobilesco.mobilesco_back.modules.auth.infrastructure.in.api.dtos.InvitacionUsuarioResponseDTO;
 import com.mobilesco.mobilesco_back.modules.auth.infrastructure.in.api.dtos.PermisoResponseDTO;
@@ -49,6 +51,9 @@ import jakarta.transaction.Transactional;
 @Service
 public class AccesoService {
 
+    private static final String MENSAJE_INVITACION_VENCIDA =
+            "Tu invitación venció. Pide al administrador que la renueve.";
+
     private final UsuarioRepository usuarioRepository;
     private final InvitacionUsuarioRepository invitacionUsuarioRepository;
     private final EmpleadoRepository empleadoRepository;
@@ -56,6 +61,7 @@ public class AccesoService {
     private final PermisoRepository permisoRepository;
     private final AccesoAuditLogRepository auditLogRepository;
     private final PasswordEncoder passwordEncoder;
+    private final InvitacionVigencia vigencia;
 
     public AccesoService(
             UsuarioRepository usuarioRepository,
@@ -64,7 +70,8 @@ public class AccesoService {
             RolRepository rolRepository,
             PermisoRepository permisoRepository,
             AccesoAuditLogRepository auditLogRepository,
-            PasswordEncoder passwordEncoder
+            PasswordEncoder passwordEncoder,
+            InvitacionVigencia vigencia
     ) {
         this.usuarioRepository = usuarioRepository;
         this.invitacionUsuarioRepository = invitacionUsuarioRepository;
@@ -73,6 +80,7 @@ public class AccesoService {
         this.permisoRepository = permisoRepository;
         this.auditLogRepository = auditLogRepository;
         this.passwordEncoder = passwordEncoder;
+        this.vigencia = vigencia;
     }
 
     @Transactional
@@ -89,7 +97,8 @@ public class AccesoService {
         invitacion.setEmail(email);
         invitacion.setNombre(normalizarTexto(dto.getNombre()));
         invitacion.setApellidoPaterno(normalizarTexto(dto.getApellidoPaterno()));
-        invitacion.setApellidoMaterno(normalizarTextoOpcional(dto.getApellidoMaterno()));
+        // La columna no admite nulos y el apellido materno es opcional.
+        invitacion.setApellidoMaterno(normalizarTexto(dto.getApellidoMaterno()));
         invitacion.setTelefono(normalizarTexto(dto.getTelefono()));
         invitacion.setPuesto(dto.getPuesto().trim());
         invitacion.setRol(rol.getName());
@@ -127,6 +136,7 @@ public class AccesoService {
             existente.setRol(invitacion.getRol());
             existente.setEmpleadoId(invitacion.getEmpleadoId());
             existente.setCreatedBy(creador);
+            extenderVigencia(existente);
             InvitacionUsuarioModel actualizada = invitacionUsuarioRepository.save(existente);
             registrarAuditoria("REUSAR_INVITACION", "INVITACION", actualizada.getId(), creador, "Invitacion existente para " + email + " con rol " + rol.getName());
             return mapInvitation(actualizada);
@@ -152,6 +162,97 @@ public class AccesoService {
             throw new BadRequestException("Esta invitacion ya fue utilizada.");
         }
 
+        if (vigencia.vencida(invitacion)) {
+            throw new BadRequestException(MENSAJE_INVITACION_VENCIDA);
+        }
+
+        UsuarioModel guardado = activarCuenta(invitacion, passwordEncoder.encode(dto.getPassword()), null);
+
+        RegistroInvitacionResponseDTO response = new RegistroInvitacionResponseDTO();
+        response.setIdUsuario(guardado.getId());
+        response.setCorreo(guardado.getEmail());
+        response.setMensaje("Registro creado y activado correctamente.");
+        return response;
+    }
+
+    /**
+     * Da de alta la cuenta de quien entra con Google por primera vez. El correo ya viene
+     * verificado por Google, asi que la invitacion se localiza por correo y no pide token.
+     */
+    @Transactional
+    public UsuarioModel activarConGoogle(GoogleIdentityService.Identity identidad) {
+        String email = normalizarEmail(identidad.email());
+        InvitacionUsuarioModel invitacion = invitacionUsuarioRepository.findByEmail(email)
+                .filter(i -> !i.isUsed())
+                .orElseThrow(() -> new BadCredentialsException(
+                        "El correo " + email + " no tiene una cuenta ni una invitación. Pide acceso al administrador."));
+        if (vigencia.vencida(invitacion)) {
+            throw new BadCredentialsException(MENSAJE_INVITACION_VENCIDA);
+        }
+        // Sin contrasena conocida: entra con Google y puede definir una desde la recuperacion.
+        return activarCuenta(invitacion, passwordEncoder.encode(generarToken()), identidad.subject());
+    }
+
+    /** Cuenta creada a medias que todavia no da acceso; se completa al aceptar una invitacion. */
+    public boolean esperaInvitacion(UsuarioModel usuario) {
+        return esCuentaPendienteSinAcceso(usuario, null, null);
+    }
+
+    @Transactional
+    public InvitacionConsultaDTO consultarInvitacion(String token) {
+        InvitacionUsuarioModel invitacion = invitacionUsuarioRepository.findByToken(token.trim())
+                .orElseThrow(() -> new BadRequestException("La invitacion no existe o ya no es valida."));
+        return new InvitacionConsultaDTO(invitacion.getEmail(), invitacion.getNombre(), vigencia.estado(invitacion));
+    }
+
+    @Transactional
+    public PageResponseDTO<InvitacionUsuarioResponseDTO> listarInvitaciones(Pageable pageable) {
+        Page<InvitacionUsuarioModel> pagina = invitacionUsuarioRepository.findAll(pageable);
+        return new PageResponseDTO<>(
+                pagina.getContent().stream().map(this::mapInvitation).toList(),
+                pagina.getNumber(),
+                pagina.getSize(),
+                pagina.getTotalElements(),
+                pagina.getTotalPages());
+    }
+
+    @Transactional
+    public InvitacionUsuarioResponseDTO renovarInvitacion(Long id, String actor) {
+        InvitacionUsuarioModel invitacion = obtenerInvitacionSinUsar(id);
+        extenderVigencia(invitacion);
+        InvitacionUsuarioModel guardada = invitacionUsuarioRepository.save(invitacion);
+        registrarAuditoria("RENOVAR_INVITACION", "INVITACION", id, actor, "Invitacion renovada para " + guardada.getEmail());
+        return mapInvitation(guardada);
+    }
+
+    @Transactional
+    public void cancelarInvitacion(Long id, String actor) {
+        InvitacionUsuarioModel invitacion = obtenerInvitacionSinUsar(id);
+        invitacionUsuarioRepository.delete(invitacion);
+        registrarAuditoria("CANCELAR_INVITACION", "INVITACION", id, actor,
+                "Invitacion cancelada para " + invitacion.getEmail() + " con rol " + invitacion.getRol());
+    }
+
+    private InvitacionUsuarioModel obtenerInvitacionSinUsar(Long id) {
+        InvitacionUsuarioModel invitacion = invitacionUsuarioRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Invitacion no encontrada"));
+        if (invitacion.isUsed()) {
+            throw new BadRequestException("Esta invitacion ya fue utilizada.");
+        }
+        return invitacion;
+    }
+
+    /** Un enlace vencido no revive: se cambia el token. El vigente se conserva para no romper lo ya compartido. */
+    private void extenderVigencia(InvitacionUsuarioModel invitacion) {
+        if (vigencia.vencida(invitacion)) {
+            invitacion.setToken(generarToken());
+        }
+        invitacion.setCreatedAt(LocalDateTime.now());
+    }
+
+    private UsuarioModel activarCuenta(InvitacionUsuarioModel invitacion, String passwordHash, String googleSubject) {
+        String email = normalizarEmail(invitacion.getEmail());
+
         RolModel rol = rolRepository.findByName(invitacion.getRol())
                 .orElseThrow(() -> new BadRequestException("El rol indicado en la invitacion no existe."));
 
@@ -165,7 +266,10 @@ public class AccesoService {
         }
 
         usuario.setEmail(email);
-        usuario.setPasswordHash(passwordEncoder.encode(dto.getPassword()));
+        usuario.setPasswordHash(passwordHash);
+        if (googleSubject != null) {
+            usuario.setGoogleSubject(googleSubject);
+        }
         usuario.setEnabled(true);
         usuario.setLocked(false);
         usuario.setEstadoCuenta(EstadoCuentaUsuario.ACTIVE);
@@ -181,12 +285,9 @@ public class AccesoService {
         invitacion.setUsedBy(email);
         invitacion.setUsuario(guardado);
         invitacionUsuarioRepository.save(invitacion);
-
-        RegistroInvitacionResponseDTO response = new RegistroInvitacionResponseDTO();
-        response.setIdUsuario(guardado.getId());
-        response.setCorreo(guardado.getEmail());
-        response.setMensaje("Registro creado y activado correctamente.");
-        return response;
+        registrarAuditoria("ACEPTAR_INVITACION", "INVITACION", invitacion.getId(), email,
+                googleSubject == null ? "Registro con contraseña" : "Registro con Google");
+        return guardado;
     }
 
     private boolean esCuentaPendienteSinAcceso(UsuarioModel usuario, EmpleadoModel empleado, String email) {
@@ -503,6 +604,8 @@ public class AccesoService {
         dto.setCreatedBy(invitacion.getCreatedBy());
         dto.setUsedBy(invitacion.getUsedBy());
         dto.setEmpleadoId(invitacion.getEmpleadoId());
+        dto.setEstado(vigencia.estado(invitacion));
+        dto.setExpiresAt(vigencia.venceEn(invitacion));
         return dto;
     }
 

@@ -49,11 +49,43 @@ class AuthServiceTest {
     }
 
     @Test
-    void googleNoCreaUsuariosSinAccesoPrevio() {
-        when(googleIdentityService.verify("id-token"))
-                .thenReturn(new GoogleIdentityService.Identity("google-sub", "desconocido@example.com"));
+    void googleNoCreaUsuariosSinCuentaNiInvitacion() {
+        GoogleIdentityService.Identity identidad =
+                new GoogleIdentityService.Identity("google-sub", "desconocido@example.com");
+        when(googleIdentityService.verify("id-token")).thenReturn(identidad);
+        when(accesoService.activarConGoogle(identidad)).thenThrow(new BadCredentialsException("Sin invitación"));
         assertThrows(BadCredentialsException.class, () -> service.loginGoogle("id-token"));
         verifyNoInteractions(jwtService, refreshTokenService);
+    }
+
+    @Test
+    void googleActivaYEntraConInvitacionPendiente() {
+        GoogleIdentityService.Identity identidad =
+                new GoogleIdentityService.Identity("google-sub", "nuevo@example.com");
+        UsuarioModel usuario = usuario(EstadoCuentaUsuario.ACTIVE, true, false);
+        usuario.setEmail("nuevo@example.com");
+        when(googleIdentityService.verify("id-token")).thenReturn(identidad);
+        when(usuarioRepository.findByEmail("nuevo@example.com")).thenReturn(Optional.empty(), Optional.of(usuario));
+        when(accesoService.obtenerPermisosEfectivos(usuario)).thenReturn(Set.of());
+        when(jwtService.generateAccessToken(usuario, Set.of())).thenReturn("access");
+        when(refreshTokenService.issue(usuario)).thenReturn("refresh");
+
+        assertEquals("access", service.loginGoogle("id-token").accessToken());
+        assertEquals("google-sub", usuario.getGoogleSubject());
+        verify(accesoService).activarConGoogle(identidad);
+    }
+
+    @Test
+    void googleEntraConCuentaExistenteSinInvitacion() {
+        UsuarioModel usuario = usuario(EstadoCuentaUsuario.ACTIVE, true, false);
+        usuario.setEmail("empleado@example.com");
+        when(googleIdentityService.verify("id-token"))
+                .thenReturn(new GoogleIdentityService.Identity("google-sub", "empleado@example.com"));
+        when(usuarioRepository.findByEmail("empleado@example.com")).thenReturn(Optional.of(usuario));
+        when(jwtService.generateAccessToken(usuario, Set.of())).thenReturn("access");
+
+        assertEquals("access", service.loginGoogle("id-token").accessToken());
+        verify(accesoService, never()).activarConGoogle(org.mockito.ArgumentMatchers.any());
     }
 
     @Test

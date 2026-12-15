@@ -67,9 +67,11 @@ public SecurityFilterChain filterChain(
                     "/api/v1/auth/login",
                     "/api/v1/auth/google",
                     "/api/v1/auth/password-recovery",
+                    "/api/v1/auth/password-recovery/google",
                     "/api/v1/auth/password-reset",
                     "/api/v1/auth/refresh",
                     "/api/v1/auth/logout",
+                    "/api/v1/auth/invitation",
                     "/api/v1/auth/register").permitAll();
             if (openApiPublicAccess) {
                 auth.requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll();

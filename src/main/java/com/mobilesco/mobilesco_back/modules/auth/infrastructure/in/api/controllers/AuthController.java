@@ -14,6 +14,8 @@ import org.springframework.web.bind.annotation.RestController;
 import com.mobilesco.mobilesco_back.modules.auth.application.usecases.AuthService;
 import com.mobilesco.mobilesco_back.modules.auth.application.usecases.PasswordRecoveryService;
 import com.mobilesco.mobilesco_back.config.ApiPaths;
+import com.mobilesco.mobilesco_back.modules.auth.domain.models.UsuarioModel;
+import com.mobilesco.mobilesco_back.modules.auth.infrastructure.in.api.dtos.InvitacionConsultaDTO;
 import com.mobilesco.mobilesco_back.modules.auth.infrastructure.in.api.dtos.MeResponseDTO;
 import com.mobilesco.mobilesco_back.modules.auth.infrastructure.in.api.dtos.RegistroInvitacionRequestDTO;
 import com.mobilesco.mobilesco_back.modules.auth.infrastructure.in.api.dtos.RegistroInvitacionResponseDTO;
@@ -51,8 +53,10 @@ public class AuthController {
 
     public record LoginRequest(@NotBlank String email, @NotBlank String password) {}
     public record GoogleLoginRequest(@NotBlank String idToken) {}
+    public record RecoveryTokenResponse(String token, String email) {}
     public record RecoveryRequest(@NotBlank String email) {}
     public record ResetPasswordRequest(@NotBlank String token, @NotBlank @jakarta.validation.constraints.Size(min = 8, max = 120) String password) {}
+    public record InvitationRequest(@NotBlank String token) {}
     public record RefreshRequest(String refreshToken) {}
     public record LogoutRequest(String refreshToken) {}
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -80,6 +84,15 @@ public class AuthController {
         return ResponseEntity.accepted().build();
     }
 
+    /** Google confirma de quien es la cuenta; el token devuelto solo sirve para fijar la contrasena nueva. */
+    @PostMapping("/password-recovery/google")
+    public ResponseEntity<RecoveryTokenResponse> recoverWithGoogle(@Valid @RequestBody GoogleLoginRequest request) {
+        UsuarioModel user = authService.identificarConGoogle(request.idToken());
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(new RecoveryTokenResponse(passwordRecoveryService.emitirToken(user), user.getEmail()));
+    }
+
     @PostMapping("/password-reset")
     public ResponseEntity<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
         passwordRecoveryService.reset(request.token(), request.password());
@@ -91,6 +104,12 @@ public class AuthController {
             @Valid @RequestBody RegistroInvitacionRequestDTO request
     ) {
         return ResponseEntity.status(201).body(accesoService.registrar(request));
+    }
+
+    // POST y no GET: el token es secreto y no debe quedar en bitacoras de URL.
+    @PostMapping("/invitation")
+    public ResponseEntity<InvitacionConsultaDTO> invitation(@Valid @RequestBody InvitationRequest request) {
+        return ResponseEntity.ok(accesoService.consultarInvitacion(request.token()));
     }
 
     @PostMapping("/refresh")
