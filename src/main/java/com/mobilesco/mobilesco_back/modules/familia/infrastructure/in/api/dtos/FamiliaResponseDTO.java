@@ -19,6 +19,8 @@ public class FamiliaResponseDTO {
     private LocalDateTime createdAt;
     private String lineaNombre;
     private Long lineaId;
+    /** Si la linea esta inactiva, la familia no se ofrece al crear productos. */
+    private Boolean lineaActiva;
     
     // Getters y Setters
     public Long getId() {
@@ -83,5 +85,13 @@ public class FamiliaResponseDTO {
     
     public void setLineaId(Long lineaId) {
         this.lineaId = lineaId;
+    }
+
+    public Boolean getLineaActiva() {
+        return lineaActiva;
+    }
+
+    public void setLineaActiva(Boolean lineaActiva) {
+        this.lineaActiva = lineaActiva;
     }
 }

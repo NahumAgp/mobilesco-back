@@ -1,7 +1,9 @@
 package com.mobilesco.mobilesco_back.modules.familia.application.usecases;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -123,11 +125,59 @@ class FamiliaServiceImplTest {
         assertEquals(List.of(1L), familiaService.obtenerActivos().stream().map(FamiliaResponseDTO::getId).toList());
     }
 
+    @Test
+    void noPermiteCrearFamiliaEnLineaInactiva() {
+        LineaModel oficina = linea(7L, "O", "OFICINA");
+        oficina.setActivo(false);
+        when(lineaRepository.findById(7L)).thenReturn(Optional.of(oficina));
+
+        FamiliaCreateDTO dto = new FamiliaCreateDTO();
+        dto.setNombre("Modulos secretariales");
+        dto.setLineaId(7L);
+
+        BadRequestException error = assertThrows(BadRequestException.class, () -> familiaService.crear(dto));
+
+        assertTrue(error.getMessage().contains("OFICINA esta inactiva"));
+        verify(familiaRepository, never()).save(any(FamiliaModel.class));
+    }
+
+    @Test
+    void noPermiteMoverFamiliaALineaInactivaPeroSiEditarlaEnLaSuya() {
+        LineaModel mixta = linea(9L, "M", "MIXTA");
+        LineaModel oficina = linea(7L, "O", "OFICINA");
+        oficina.setActivo(false);
+        FamiliaModel enOficina = new FamiliaModel();
+        enOficina.setId(18L);
+        enOficina.setCodigo("M");
+        enOficina.setNombre("Modulos secretariales");
+        enOficina.setLinea(oficina);
+        FamiliaModel enMixta = new FamiliaModel();
+        enMixta.setId(20L);
+        enMixta.setCodigo("MO");
+        enMixta.setNombre("Modulos de recepcion");
+        enMixta.setLinea(mixta);
+        when(familiaRepository.findById(18L)).thenReturn(Optional.of(enOficina));
+        when(familiaRepository.findById(20L)).thenReturn(Optional.of(enMixta));
+        when(lineaRepository.findById(7L)).thenReturn(Optional.of(oficina));
+        when(familiaRepository.save(any(FamiliaModel.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        FamiliaUpdateDTO mover = new FamiliaUpdateDTO();
+        mover.setLineaId(7L);
+        assertThrows(BadRequestException.class, () -> familiaService.actualizar(20L, mover));
+
+        FamiliaUpdateDTO editar = new FamiliaUpdateDTO();
+        editar.setLineaId(7L);
+        editar.setDescripcion("Elaborados en panelart");
+        FamiliaResponseDTO resultado = familiaService.actualizar(18L, editar);
+        assertFalse(resultado.getLineaActiva());
+    }
+
     private LineaModel linea(Long id, String codigo, String nombre) {
         LineaModel linea = new LineaModel();
         linea.setId(id);
         linea.setCodigo(codigo);
         linea.setNombre(nombre);
+        linea.setActivo(true);
         return linea;
     }
 }

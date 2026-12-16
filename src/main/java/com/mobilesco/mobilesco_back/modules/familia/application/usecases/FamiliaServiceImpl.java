@@ -66,6 +66,7 @@ public class FamiliaServiceImpl implements FamiliaUseCase {
         if (familia.getLinea() != null) {
             dto.setLineaId(familia.getLinea().getId());
             dto.setLineaNombre(familia.getLinea().getNombre());
+            dto.setLineaActiva(Boolean.TRUE.equals(familia.getLinea().getActivo()));
         }
 
         return dto;
@@ -82,6 +83,7 @@ public class FamiliaServiceImpl implements FamiliaUseCase {
     public synchronized FamiliaResponseDTO crear(FamiliaCreateDTO dto) {
         LineaModel linea = lineaRepository.findById(dto.getLineaId())
                 .orElseThrow(() -> new NotFoundException("Linea no encontrada con ID: " + dto.getLineaId()));
+        validarLineaActiva(linea);
         String nombre = dto.getNombre().trim();
         if (familiaRepository.existsByLineaIdAndNombreIgnoreCase(linea.getId(), nombre)) {
             throw new BadRequestException("Ya existe una familia con el nombre: " + nombre + " en la linea seleccionada");
@@ -96,6 +98,17 @@ public class FamiliaServiceImpl implements FamiliaUseCase {
 
         FamiliaModel guardado = familiaRepository.save(familia);
         return mapToResponseDTO(guardado);
+    }
+
+    /**
+     * Las familias de una linea inactiva no se ofrecen al crear productos ni en el catalogo
+     * (ver obtenerActivos), asi que no se permite dar de alta ni mover familias a esa linea.
+     */
+    private void validarLineaActiva(LineaModel linea) {
+        if (!Boolean.TRUE.equals(linea.getActivo())) {
+            throw new BadRequestException("La linea " + linea.getNombre()
+                    + " esta inactiva: activala o elige otra linea. Sus familias no aparecen al crear productos.");
+        }
     }
 
     public String sugerirCodigo(String nombre) {
@@ -286,6 +299,11 @@ public class FamiliaServiceImpl implements FamiliaUseCase {
                 : existente.getLinea();
         if (lineaDestino == null || lineaDestino.getId() == null) {
             throw new BadRequestException("La familia debe estar asociada a una linea");
+        }
+        boolean cambiaDeLinea = existente.getLinea() == null
+                || !lineaDestino.getId().equals(existente.getLinea().getId());
+        if (cambiaDeLinea) {
+            validarLineaActiva(lineaDestino);
         }
 
         String codigoDestino = dto.getCodigo() != null ? dto.getCodigo().trim() : existente.getCodigo();
