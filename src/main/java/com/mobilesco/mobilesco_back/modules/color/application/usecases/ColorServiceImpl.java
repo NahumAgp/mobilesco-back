@@ -25,10 +25,8 @@ import com.mobilesco.mobilesco_back.modules.color.infrastructure.in.api.dtos.Col
 import com.mobilesco.mobilesco_back.modules.color.infrastructure.in.api.dtos.ColorUpdateDTO;
 import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.BadRequestException;
 import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.NotFoundException;
-import com.mobilesco.mobilesco_back.modules.color.domain.models.ColorMaterialImagenModel;
 import com.mobilesco.mobilesco_back.modules.color.domain.models.ColorModel;
-import com.mobilesco.mobilesco_back.modules.material.domain.models.MaterialModel;
-import com.mobilesco.mobilesco_back.modules.material.infrastructure.out.persistence.repositories.MaterialRepository;
+import com.mobilesco.mobilesco_back.modules.color.domain.models.ColorVersionModel;
 import com.mobilesco.mobilesco_back.modules.color.application.ports.ColorPersistencePort;
 import com.mobilesco.mobilesco_back.modules.color.application.ports.ProductoColorValidationPort;
 import com.mobilesco.mobilesco_back.modules.imagen.application.usecases.AlmacenamientoImagenesService;
@@ -39,16 +37,13 @@ public class ColorServiceImpl implements ColorUseCase {
     private final ColorPersistencePort colorRepository;
     private final ProductoColorValidationPort productoRepository;
     private final AlmacenamientoImagenesService almacenamientoImagenes;
-    private final MaterialRepository materialRepository;
 
     public ColorServiceImpl(ColorPersistencePort colorRepository,
                             ProductoColorValidationPort productoRepository,
-                            AlmacenamientoImagenesService almacenamientoImagenes,
-                            MaterialRepository materialRepository) {
+                            AlmacenamientoImagenesService almacenamientoImagenes) {
         this.colorRepository = colorRepository;
         this.productoRepository = productoRepository;
         this.almacenamientoImagenes = almacenamientoImagenes;
-        this.materialRepository = materialRepository;
     }
 
     // ========== MAPPER ==========
@@ -61,13 +56,12 @@ public class ColorServiceImpl implements ColorUseCase {
         dto.setDescripcion(color.getDescripcion());
         dto.setHex(color.getHex());
         dto.setUrlImagen(color.getUrlImagen());
-        dto.setImagenesPorMaterial(color.getImagenesPorMaterial().stream()
-                .filter(imagen -> imagen.getMaterial() != null)
-                .map(imagen -> new ColorResponseDTO.ImagenMaterialDTO(
-                        imagen.getMaterial().getId(),
-                        imagen.getMaterial().getNombre(),
-                        imagen.getUrlImagen()))
-                .sorted(Comparator.comparing(ColorResponseDTO.ImagenMaterialDTO::materialNombre,
+        dto.setVersiones(color.getVersiones().stream()
+                .map(version -> new ColorResponseDTO.VersionDTO(
+                        version.getId(),
+                        version.getNombre(),
+                        version.getUrlImagen()))
+                .sorted(Comparator.comparing(ColorResponseDTO.VersionDTO::nombre,
                         Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)))
                 .toList());
         dto.setActivo(color.getActivo());
@@ -204,13 +198,21 @@ public class ColorServiceImpl implements ColorUseCase {
         return mapToResponseDTO(guardado);
     }
 
-    /** Sube o reemplaza la foto del color en un material (BLANCO en formaica, en panelart...). */
+    /**
+     * Sube la foto de una versión del color por su nombre libre ("FORMAICA", "Tela lisa"...).
+     * Si el color ya tiene una versión con ese nombre (sin distinguir mayúsculas), le reemplaza la foto.
+     */
     @Transactional
-    public ColorResponseDTO actualizarImagenMaterial(Long id, Long materialId, MultipartFile archivo) {
+    public ColorResponseDTO guardarVersion(Long id, String nombre, MultipartFile archivo) {
         ColorModel existente = colorRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Color no encontrado con ID: " + id));
-        MaterialModel material = materialRepository.findById(materialId)
-                .orElseThrow(() -> new NotFoundException("Material no encontrado con ID: " + materialId));
+        String nombreVersion = ColorModel.normalizarNombreVersion(nombre);
+        if (nombreVersion == null) {
+            throw new BadRequestException("Escribe el nombre de la versión del color.");
+        }
+        if (nombreVersion.length() > 120) {
+            throw new BadRequestException("El nombre de la versión admite hasta 120 caracteres.");
+        }
         String nueva;
         try {
             nueva = almacenamientoImagenes.guardarImagenColor(id, archivo);
@@ -219,42 +221,38 @@ public class ColorServiceImpl implements ColorUseCase {
         } catch (IOException e) {
             throw new BadRequestException("No se pudo guardar la foto. Verifica que el archivo sea valido.");
         }
-        ColorMaterialImagenModel imagen = buscarImagenMaterial(existente, materialId);
+        ColorVersionModel version = existente.version(nombreVersion);
         String anterior = null;
-        if (imagen == null) {
-            imagen = new ColorMaterialImagenModel();
-            imagen.setColor(existente);
-            imagen.setMaterial(material);
-            existente.getImagenesPorMaterial().add(imagen);
+        if (version == null) {
+            version = new ColorVersionModel();
+            version.setColor(existente);
+            version.setNombre(nombreVersion);
+            existente.getVersiones().add(version);
         } else {
-            anterior = imagen.getUrlImagen();
+            anterior = version.getUrlImagen();
         }
-        imagen.setUrlImagen(nueva);
+        version.setUrlImagen(nueva);
         ColorModel guardado = colorRepository.save(existente);
         borrarArchivo(anterior);
         return mapToResponseDTO(guardado);
     }
 
+    /** Quita una versión del color y su foto. */
     @Transactional
-    public ColorResponseDTO eliminarImagenMaterial(Long id, Long materialId) {
+    public ColorResponseDTO eliminarVersion(Long id, Long versionId) {
         ColorModel existente = colorRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Color no encontrado con ID: " + id));
-        ColorMaterialImagenModel imagen = buscarImagenMaterial(existente, materialId);
-        if (imagen == null) {
-            return mapToResponseDTO(existente);
-        }
-        existente.getImagenesPorMaterial().remove(imagen);
-        ColorModel guardado = colorRepository.save(existente);
-        borrarArchivo(imagen.getUrlImagen());
-        return mapToResponseDTO(guardado);
-    }
-
-    private ColorMaterialImagenModel buscarImagenMaterial(ColorModel color, Long materialId) {
-        return color.getImagenesPorMaterial().stream()
-                .filter(imagen -> imagen.getMaterial() != null
-                        && Objects.equals(imagen.getMaterial().getId(), materialId))
+        ColorVersionModel version = existente.getVersiones().stream()
+                .filter(item -> Objects.equals(item.getId(), versionId))
                 .findFirst()
                 .orElse(null);
+        if (version == null) {
+            return mapToResponseDTO(existente);
+        }
+        existente.getVersiones().remove(version);
+        ColorModel guardado = colorRepository.save(existente);
+        borrarArchivo(version.getUrlImagen());
+        return mapToResponseDTO(guardado);
     }
 
     /** Un archivo que no se pudo borrar no debe impedir el cambio: solo queda huérfano en uploads. */
@@ -299,7 +297,7 @@ public class ColorServiceImpl implements ColorUseCase {
         List<String> fotos = colorRepository.findById(id)
                 .map(color -> java.util.stream.Stream.concat(
                                 java.util.stream.Stream.of(color.getUrlImagen()),
-                                color.getImagenesPorMaterial().stream().map(ColorMaterialImagenModel::getUrlImagen))
+                                color.getVersiones().stream().map(ColorVersionModel::getUrlImagen))
                         .filter(Objects::nonNull)
                         .toList())
                 .orElse(List.of());

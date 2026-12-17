@@ -10,7 +10,6 @@ package com.mobilesco.mobilesco_back.modules.color.domain.models;
 
 import java.time.LocalDateTime;
 import java.util.LinkedHashSet;
-import java.util.Objects;
 import java.util.Set;
 
 import org.hibernate.annotations.BatchSize;
@@ -58,12 +57,12 @@ public class ColorModel {
     @Column(name = "url_imagen", length = 500)
     private String urlImagen;
     
-    /** Fotos del color por material. Pocas por color: se cargan siempre, en lotes, sin join. */
+    /** Versiones del color con su foto (nombre libre). Pocas por color: se cargan siempre, en lotes, sin join. */
     @JsonIgnore
     @OneToMany(mappedBy = "color", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @Fetch(FetchMode.SELECT)
     @BatchSize(size = 100)
-    private Set<ColorMaterialImagenModel> imagenesPorMaterial = new LinkedHashSet<>();
+    private Set<ColorVersionModel> versiones = new LinkedHashSet<>();
 
     @Column(name = "activo")
     private Boolean activo = true;
@@ -71,16 +70,28 @@ public class ColorModel {
     @Column(name = "created_at")
     private LocalDateTime createdAt;
     
-    /** Foto para una variante con este material: la del material, si no la general del color (o null: usar hex). */
-    public String imagenPara(Long materialId) {
-        if (materialId != null && imagenesPorMaterial != null) {
-            for (ColorMaterialImagenModel imagen : imagenesPorMaterial) {
-                if (imagen.getMaterial() != null && Objects.equals(imagen.getMaterial().getId(), materialId)) {
-                    return imagen.getUrlImagen();
-                }
+    /** Versión del color por su nombre (sin distinguir mayúsculas ni espacios de más), o null. */
+    public ColorVersionModel version(String nombre) {
+        String buscado = normalizarNombreVersion(nombre);
+        if (buscado == null || versiones == null) return null;
+        for (ColorVersionModel version : versiones) {
+            if (buscado.equalsIgnoreCase(normalizarNombreVersion(version.getNombre()))) {
+                return version;
             }
         }
-        return urlImagen;
+        return null;
+    }
+
+    /** Foto del color en un producto: la de su versión; sin versión, color sólido (null: usar hex). */
+    public String imagenPara(String nombreVersion) {
+        ColorVersionModel version = version(nombreVersion);
+        return version != null ? version.getUrlImagen() : null;
+    }
+
+    public static String normalizarNombreVersion(String nombre) {
+        if (nombre == null) return null;
+        String limpio = nombre.trim().replaceAll("\\s+", " ");
+        return limpio.isEmpty() ? null : limpio;
     }
 
     @PrePersist

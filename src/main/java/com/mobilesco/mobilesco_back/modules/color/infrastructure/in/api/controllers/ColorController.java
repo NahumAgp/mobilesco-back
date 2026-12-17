@@ -117,20 +117,20 @@ public class ColorController {
         return ResponseEntity.ok(colorService.eliminarImagen(id));
     }
 
-    /** Foto del color en un material: BLANCO en formaica, en panelart... */
-    @PostMapping(value = "/{id}/materiales/{materialId}/imagen", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<ColorResponseDTO> subirImagenMaterial(
+    /** Versión del color con su foto y un nombre libre ("FORMAICA", "Tela lisa"...). Mismo nombre: reemplaza la foto. */
+    @PostMapping(value = "/{id}/versiones", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ColorResponseDTO> guardarVersion(
             @PathVariable Long id,
-            @PathVariable Long materialId,
+            @RequestParam("nombre") String nombre,
             @RequestParam("archivo") MultipartFile archivo) {
-        return ResponseEntity.ok(colorService.actualizarImagenMaterial(id, materialId, archivo));
+        return ResponseEntity.ok(colorService.guardarVersion(id, nombre, archivo));
     }
 
-    @DeleteMapping("/{id}/materiales/{materialId}/imagen")
-    public ResponseEntity<ColorResponseDTO> eliminarImagenMaterial(
+    @DeleteMapping("/{id}/versiones/{versionId}")
+    public ResponseEntity<ColorResponseDTO> eliminarVersion(
             @PathVariable Long id,
-            @PathVariable Long materialId) {
-        return ResponseEntity.ok(colorService.eliminarImagenMaterial(id, materialId));
+            @PathVariable Long versionId) {
+        return ResponseEntity.ok(colorService.eliminarVersion(id, versionId));
     }
 
     @PatchMapping("/{id}/activar")

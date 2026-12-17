@@ -125,7 +125,6 @@ public class ProductoService {
         MaterialModel material = materialRepository.findById(dto.getMaterialId())
                 .orElseThrow(() -> new ResourceNotFoundException("Material no encontrado"));
 
-        MaterialModel colorMaterial = buscarMaterialDelColor(dto.getColorMaterialId());
 
         List<ProductoComplementoModel> complementos = construirComplementos(dto.getComplementos());
 
@@ -148,7 +147,7 @@ public class ProductoService {
                 .modelo(modelo)
                 .nivel(nivel)
                 .material(material)
-                .colorMaterial(colorMaterial)
+                .colorVersion(ColorModel.normalizarNombreVersion(dto.getColorVersion()))
                 .color(color)
                 .activo(dto.getActivo() == null || Boolean.TRUE.equals(dto.getActivo()))
                 .build();
@@ -266,11 +265,12 @@ public class ProductoService {
         boolean cambiaColor = !Objects.equals(id(producto.getColor()), id(color));
         producto.setColor(color);
         producto.setMaterial(material);
-        if (dto.getColorMaterialId() != null) {
-            producto.setColorMaterial(buscarMaterialDelColor(dto.getColorMaterialId()));
+        if (dto.getColorVersion() != null) {
+            // Vacío: color sólido.
+            producto.setColorVersion(ColorModel.normalizarNombreVersion(dto.getColorVersion()));
         } else if (cambiaColor) {
             // Otro color: la versión anterior ya no aplica.
-            producto.setColorMaterial(null);
+            producto.setColorVersion(null);
         }
         if (cambianComplementos) {
             // Se quitan antes de agregar: hay un único por producto y tipo.
@@ -599,8 +599,7 @@ public class ProductoService {
         response.setColorCodigo(producto.getColor() != null ? producto.getColor().getCodigo() : null);
         response.setColorHex(producto.getColor() != null ? producto.getColor().getHex() : null);
         response.setColorImagen(producto.imagenDelColor());
-        response.setColorMaterialId(producto.getColorMaterial() != null ? producto.getColorMaterial().getId() : null);
-        response.setColorMaterialNombre(producto.getColorMaterial() != null ? producto.getColorMaterial().getNombre() : null);
+        response.setColorVersion(producto.getColorVersion());
         response.setMaterialId(producto.getMaterial() != null ? producto.getMaterial().getId() : null);
         response.setMaterialNombre(producto.getMaterial() != null ? producto.getMaterial().getNombre() : null);
         response.setComplementos(ordenarComplementos(producto.getComplementos()).stream()
@@ -1229,12 +1228,6 @@ public class ProductoService {
             return null;
         }
         return value.trim().replaceAll("\\s+", " ");
-    }
-
-    private MaterialModel buscarMaterialDelColor(Long materialId) {
-        if (materialId == null) return null;
-        return materialRepository.findById(materialId)
-                .orElseThrow(() -> new ResourceNotFoundException("Material del color no encontrado"));
     }
 
 }

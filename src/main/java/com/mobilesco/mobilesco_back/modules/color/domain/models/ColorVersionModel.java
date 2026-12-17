@@ -1,15 +1,13 @@
 /*
- * PATH (direccion): mobilesco-back/src/main/java/com/mobilesco/mobilesco_back/modules/color/domain/models/ColorMaterialImagenModel.java
+ * PATH (direccion): mobilesco-back/src/main/java/com/mobilesco/mobilesco_back/modules/color/domain/models/ColorVersionModel.java
  * AUTOR: Nahum Aguilar
- * NOMBRE DE LA CLASE: ColorMaterialImagenModel
- * CONTEXTO: Foto de un color en un material (BLANCO en formaica, panelart, polipropileno...).
- * NOTAS: Una por color y material; la variante con ese material y color la muestra en lugar del hex.
+ * NOMBRE DE LA CLASE: ColorVersionModel
+ * CONTEXTO: Versión de un color con su foto: BLANCO "FORMAICA", BLANCO "Tela lisa"...
+ * NOTAS: El nombre es libre (solo identifica la foto), no un material del catálogo. Uno por nombre y color.
  */
 package com.mobilesco.mobilesco_back.modules.color.domain.models;
 
 import java.time.LocalDateTime;
-
-import com.mobilesco.mobilesco_back.modules.material.domain.models.MaterialModel;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -27,8 +25,8 @@ import lombok.Setter;
 @Entity
 @Getter
 @Setter
-@Table(name = "color_material_imagen")
-public class ColorMaterialImagenModel {
+@Table(name = "color_version")
+public class ColorVersionModel {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -38,9 +36,8 @@ public class ColorMaterialImagenModel {
     @JoinColumn(name = "color_id", nullable = false)
     private ColorModel color;
 
-    @ManyToOne(fetch = FetchType.EAGER, optional = false)
-    @JoinColumn(name = "material_id", nullable = false)
-    private MaterialModel material;
+    @Column(name = "nombre", nullable = false, length = 120)
+    private String nombre;
 
     @Column(name = "url_imagen", nullable = false, length = 500)
     private String urlImagen;

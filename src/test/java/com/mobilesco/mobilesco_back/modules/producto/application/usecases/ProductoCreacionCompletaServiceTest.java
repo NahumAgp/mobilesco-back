@@ -141,13 +141,13 @@ class ProductoCreacionCompletaServiceTest {
     }
 
     @Test
-    void guardaLaVersionDelColorAunqueSeaDeOtroMaterial() {
+    void guardaLaVersionDelColorPorSuNombreLibre() {
         ProductoCreacionCompletaDTO request = new ProductoCreacionCompletaDTO();
         request.setMateriales(List.of(material("material-ref")));
-        VarianteBorradorDTO formaica = variante("var-formaica");
-        formaica.setColorMaterialRef("material-ref");
-        VarianteBorradorDTO sinVersion = variante("var-sin-version");
-        request.setVariantes(List.of(formaica, sinVersion));
+        VarianteBorradorDTO conVersion = variante("var-version");
+        conVersion.setColorVersion("Formaica brillante");
+        VarianteBorradorDTO solido = variante("var-solido");
+        request.setVariantes(List.of(conVersion, solido));
 
         when(materialService.crear(any())).thenReturn(materialRespuesta(50L));
         when(productoService.crear(any())).thenReturn(producto(70L), producto(71L));
@@ -157,9 +157,9 @@ class ProductoCreacionCompletaServiceTest {
 
         ArgumentCaptor<ProductoCreateDTO> captor = ArgumentCaptor.forClass(ProductoCreateDTO.class);
         verify(productoService, times(2)).crear(captor.capture());
-        // La versión del color es un material nuevo; el producto conserva su propio material.
-        assertEquals(50L, captor.getAllValues().get(0).getColorMaterialId());
-        assertEquals(null, captor.getAllValues().get(1).getColorMaterialId());
+        // La versión es solo un nombre: no se crea ni se busca un material para ella.
+        assertEquals("Formaica brillante", captor.getAllValues().get(0).getColorVersion());
+        assertEquals(null, captor.getAllValues().get(1).getColorVersion());
         assertEquals(captor.getAllValues().get(1).getMaterialId(), captor.getAllValues().get(0).getMaterialId());
     }
 

@@ -39,9 +39,9 @@ public interface ColorUseCase {
 
     ColorResponseDTO eliminarImagen(Long id);
 
-    ColorResponseDTO actualizarImagenMaterial(Long id, Long materialId, MultipartFile archivo);
+    ColorResponseDTO guardarVersion(Long id, String nombre, MultipartFile archivo);
 
-    ColorResponseDTO eliminarImagenMaterial(Long id, Long materialId);
+    ColorResponseDTO eliminarVersion(Long id, Long versionId);
 
     ColorResponseDTO activar(Long id);
 

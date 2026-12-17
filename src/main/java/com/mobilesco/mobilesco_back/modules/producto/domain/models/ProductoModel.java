@@ -88,22 +88,14 @@ public class ProductoModel {
                 foreignKey = @ForeignKey(name = "fk_producto_material"))
     private MaterialModel material;
 
-    /** Material de la versión del color (BLANCO formaica…). Null: el del producto. */
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "color_material_id",
-                foreignKey = @ForeignKey(name = "fk_producto_color_material"))
-    private MaterialModel colorMaterial;
+    /** Versión del color que lleva (nombre libre: "FORMAICA", "Tela lisa"…). Null: color sólido. */
+    @Column(name = "color_version", length = 120)
+    private String colorVersion;
 
-    /** Material del que se toma la foto del color: el de su versión o, si no tiene, el del producto. */
-    public MaterialModel materialDelColor() {
-        return colorMaterial != null ? colorMaterial : material;
-    }
-
-    /** Foto del color en este producto: la de su versión, la general o null (se usa el hex). */
+    /** Foto del color en este producto: la de su versión o null (color sólido: se usa el hex). */
     public String imagenDelColor() {
         if (color == null) return null;
-        MaterialModel origen = materialDelColor();
-        return color.imagenPara(origen != null ? origen.getId() : null);
+        return color.imagenPara(colorVersion);
     }
 
     @Column(name = "caracteristicas", length = 500)

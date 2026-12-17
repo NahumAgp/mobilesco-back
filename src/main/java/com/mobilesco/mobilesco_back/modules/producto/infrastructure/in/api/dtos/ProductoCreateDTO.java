@@ -60,8 +60,9 @@ public class ProductoCreateDTO {
     @JsonProperty("id_material")
     private Long materialId;
 
-    /** Material de la versión del color (opcional; sin él se usa el del producto). */
-    private Long colorMaterialId;
+    /** Versión del color por su nombre libre (opcional; sin ella, color sólido). */
+    @jakarta.validation.constraints.Size(max = 120)
+    private String colorVersion;
 
     /** Complementos (paleta, asiento...): uno por tipo, con modelo y color. Vacío si no lleva. */
     @jakarta.validation.Valid
