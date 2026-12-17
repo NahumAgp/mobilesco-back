@@ -117,20 +117,37 @@ public class ColorController {
         return ResponseEntity.ok(colorService.eliminarImagen(id));
     }
 
-    /** Versión del color con su foto y un nombre libre ("FORMAICA", "Tela lisa"...). Mismo nombre: reemplaza la foto. */
-    @PostMapping(value = "/{id}/versiones", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<ColorResponseDTO> guardarVersion(
+    /** Agrega el color a un material, en color sólido. */
+    @PutMapping("/{id}/materiales/{materialId}")
+    public ResponseEntity<ColorResponseDTO> agregarMaterial(
             @PathVariable Long id,
-            @RequestParam("nombre") String nombre,
-            @RequestParam("archivo") MultipartFile archivo) {
-        return ResponseEntity.ok(colorService.guardarVersion(id, nombre, archivo));
+            @PathVariable Long materialId) {
+        return ResponseEntity.ok(colorService.agregarMaterial(id, materialId));
     }
 
-    @DeleteMapping("/{id}/versiones/{versionId}")
-    public ResponseEntity<ColorResponseDTO> eliminarVersion(
+    /** Foto del color en ese material (lo agrega al material si hace falta). */
+    @PostMapping(value = "/{id}/materiales/{materialId}/imagen", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ColorResponseDTO> subirImagenMaterial(
             @PathVariable Long id,
-            @PathVariable Long versionId) {
-        return ResponseEntity.ok(colorService.eliminarVersion(id, versionId));
+            @PathVariable Long materialId,
+            @RequestParam("archivo") MultipartFile archivo) {
+        return ResponseEntity.ok(colorService.guardarImagenMaterial(id, materialId, archivo));
+    }
+
+    /** Quita la foto del color en ese material: queda en color sólido. */
+    @DeleteMapping("/{id}/materiales/{materialId}/imagen")
+    public ResponseEntity<ColorResponseDTO> eliminarImagenMaterial(
+            @PathVariable Long id,
+            @PathVariable Long materialId) {
+        return ResponseEntity.ok(colorService.eliminarImagenMaterial(id, materialId));
+    }
+
+    /** Quita el color del material (si no hay productos con esa combinación). */
+    @DeleteMapping("/{id}/materiales/{materialId}")
+    public ResponseEntity<ColorResponseDTO> quitarMaterial(
+            @PathVariable Long id,
+            @PathVariable Long materialId) {
+        return ResponseEntity.ok(colorService.quitarMaterial(id, materialId));
     }
 
     @PatchMapping("/{id}/activar")

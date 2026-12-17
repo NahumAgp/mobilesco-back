@@ -26,7 +26,9 @@ import com.mobilesco.mobilesco_back.modules.color.infrastructure.in.api.dtos.Col
 import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.BadRequestException;
 import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.NotFoundException;
 import com.mobilesco.mobilesco_back.modules.color.domain.models.ColorModel;
-import com.mobilesco.mobilesco_back.modules.color.domain.models.ColorVersionModel;
+import com.mobilesco.mobilesco_back.modules.color.domain.models.ColorMaterialModel;
+import com.mobilesco.mobilesco_back.modules.material.domain.models.MaterialModel;
+import com.mobilesco.mobilesco_back.modules.material.infrastructure.out.persistence.repositories.MaterialRepository;
 import com.mobilesco.mobilesco_back.modules.color.application.ports.ColorPersistencePort;
 import com.mobilesco.mobilesco_back.modules.color.application.ports.ProductoColorValidationPort;
 import com.mobilesco.mobilesco_back.modules.imagen.application.usecases.AlmacenamientoImagenesService;
@@ -37,13 +39,16 @@ public class ColorServiceImpl implements ColorUseCase {
     private final ColorPersistencePort colorRepository;
     private final ProductoColorValidationPort productoRepository;
     private final AlmacenamientoImagenesService almacenamientoImagenes;
+    private final MaterialRepository materialRepository;
 
     public ColorServiceImpl(ColorPersistencePort colorRepository,
                             ProductoColorValidationPort productoRepository,
-                            AlmacenamientoImagenesService almacenamientoImagenes) {
+                            AlmacenamientoImagenesService almacenamientoImagenes,
+                            MaterialRepository materialRepository) {
         this.colorRepository = colorRepository;
         this.productoRepository = productoRepository;
         this.almacenamientoImagenes = almacenamientoImagenes;
+        this.materialRepository = materialRepository;
     }
 
     // ========== MAPPER ==========
@@ -56,12 +61,12 @@ public class ColorServiceImpl implements ColorUseCase {
         dto.setDescripcion(color.getDescripcion());
         dto.setHex(color.getHex());
         dto.setUrlImagen(color.getUrlImagen());
-        dto.setVersiones(color.getVersiones().stream()
-                .map(version -> new ColorResponseDTO.VersionDTO(
-                        version.getId(),
-                        version.getNombre(),
-                        version.getUrlImagen()))
-                .sorted(Comparator.comparing(ColorResponseDTO.VersionDTO::nombre,
+        dto.setMateriales(color.getMateriales().stream()
+                .map(liga -> new ColorResponseDTO.MaterialDTO(
+                        liga.getMaterial().getId(),
+                        liga.getMaterial().getNombre(),
+                        liga.getUrlImagen()))
+                .sorted(Comparator.comparing(ColorResponseDTO.MaterialDTO::materialNombre,
                         Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)))
                 .toList());
         dto.setActivo(color.getActivo());
@@ -198,21 +203,19 @@ public class ColorServiceImpl implements ColorUseCase {
         return mapToResponseDTO(guardado);
     }
 
-    /**
-     * Sube la foto de una versión del color por su nombre libre ("FORMAICA", "Tela lisa"...).
-     * Si el color ya tiene una versión con ese nombre (sin distinguir mayúsculas), le reemplaza la foto.
-     */
+    /** Agrega el color a un material, sin foto (sólido). Si ya pertenece a él, no cambia nada. */
     @Transactional
-    public ColorResponseDTO guardarVersion(Long id, String nombre, MultipartFile archivo) {
-        ColorModel existente = colorRepository.findById(id)
-                .orElseThrow(() -> new NotFoundException("Color no encontrado con ID: " + id));
-        String nombreVersion = ColorModel.normalizarNombreVersion(nombre);
-        if (nombreVersion == null) {
-            throw new BadRequestException("Escribe el nombre de la versión del color.");
-        }
-        if (nombreVersion.length() > 120) {
-            throw new BadRequestException("El nombre de la versión admite hasta 120 caracteres.");
-        }
+    public ColorResponseDTO agregarMaterial(Long id, Long materialId) {
+        ColorModel existente = buscarColor(id);
+        existente.ligar(buscarMaterial(materialId));
+        return mapToResponseDTO(colorRepository.save(existente));
+    }
+
+    /** Foto del color en un material (lo agrega al material si aún no pertenece a él). Reemplaza la anterior. */
+    @Transactional
+    public ColorResponseDTO guardarImagenMaterial(Long id, Long materialId, MultipartFile archivo) {
+        ColorModel existente = buscarColor(id);
+        MaterialModel material = buscarMaterial(materialId);
         String nueva;
         try {
             nueva = almacenamientoImagenes.guardarImagenColor(id, archivo);
@@ -221,38 +224,55 @@ public class ColorServiceImpl implements ColorUseCase {
         } catch (IOException e) {
             throw new BadRequestException("No se pudo guardar la foto. Verifica que el archivo sea valido.");
         }
-        ColorVersionModel version = existente.version(nombreVersion);
-        String anterior = null;
-        if (version == null) {
-            version = new ColorVersionModel();
-            version.setColor(existente);
-            version.setNombre(nombreVersion);
-            existente.getVersiones().add(version);
-        } else {
-            anterior = version.getUrlImagen();
-        }
-        version.setUrlImagen(nueva);
+        ColorMaterialModel liga = existente.ligar(material);
+        String anterior = liga.getUrlImagen();
+        liga.setUrlImagen(nueva);
         ColorModel guardado = colorRepository.save(existente);
         borrarArchivo(anterior);
         return mapToResponseDTO(guardado);
     }
 
-    /** Quita una versión del color y su foto. */
+    /** Quita la foto del color en ese material: sigue en el material, en color sólido. */
     @Transactional
-    public ColorResponseDTO eliminarVersion(Long id, Long versionId) {
-        ColorModel existente = colorRepository.findById(id)
-                .orElseThrow(() -> new NotFoundException("Color no encontrado con ID: " + id));
-        ColorVersionModel version = existente.getVersiones().stream()
-                .filter(item -> Objects.equals(item.getId(), versionId))
-                .findFirst()
-                .orElse(null);
-        if (version == null) {
+    public ColorResponseDTO eliminarImagenMaterial(Long id, Long materialId) {
+        ColorModel existente = buscarColor(id);
+        ColorMaterialModel liga = existente.enMaterial(materialId);
+        if (liga == null || liga.getUrlImagen() == null) {
             return mapToResponseDTO(existente);
         }
-        existente.getVersiones().remove(version);
+        String anterior = liga.getUrlImagen();
+        liga.setUrlImagen(null);
         ColorModel guardado = colorRepository.save(existente);
-        borrarArchivo(version.getUrlImagen());
+        borrarArchivo(anterior);
         return mapToResponseDTO(guardado);
+    }
+
+    /** Quita el color de un material. No se permite si hay productos de ese material con ese color. */
+    @Transactional
+    public ColorResponseDTO quitarMaterial(Long id, Long materialId) {
+        ColorModel existente = buscarColor(id);
+        ColorMaterialModel liga = existente.enMaterial(materialId);
+        if (liga == null) {
+            return mapToResponseDTO(existente);
+        }
+        if (productoRepository.existsByColorIdAndMaterialId(id, materialId)) {
+            throw new BadRequestException("No se puede quitar " + existente.getNombre() + " de "
+                    + liga.getMaterial().getNombre() + " porque hay productos con esa combinación.");
+        }
+        existente.getMateriales().remove(liga);
+        ColorModel guardado = colorRepository.save(existente);
+        borrarArchivo(liga.getUrlImagen());
+        return mapToResponseDTO(guardado);
+    }
+
+    private ColorModel buscarColor(Long id) {
+        return colorRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Color no encontrado con ID: " + id));
+    }
+
+    private MaterialModel buscarMaterial(Long materialId) {
+        return materialRepository.findById(materialId)
+                .orElseThrow(() -> new NotFoundException("Material no encontrado con ID: " + materialId));
     }
 
     /** Un archivo que no se pudo borrar no debe impedir el cambio: solo queda huérfano en uploads. */
@@ -297,7 +317,7 @@ public class ColorServiceImpl implements ColorUseCase {
         List<String> fotos = colorRepository.findById(id)
                 .map(color -> java.util.stream.Stream.concat(
                                 java.util.stream.Stream.of(color.getUrlImagen()),
-                                color.getVersiones().stream().map(ColorVersionModel::getUrlImagen))
+                                color.getMateriales().stream().map(ColorMaterialModel::getUrlImagen))
                         .filter(Objects::nonNull)
                         .toList())
                 .orElse(List.of());

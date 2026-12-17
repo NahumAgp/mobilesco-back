@@ -19,7 +19,7 @@ public class ColorResponseDTO {
     private String descripcion;
     private String hex;
     private String urlImagen;
-    private List<VersionDTO> versiones = new ArrayList<>();
+    private List<MaterialDTO> materiales = new ArrayList<>();
     private Boolean activo;
     private LocalDateTime createdAt;
 
@@ -72,16 +72,16 @@ public class ColorResponseDTO {
         this.urlImagen = urlImagen;
     }
 
-    public List<VersionDTO> getVersiones() {
-        return versiones;
+    public List<MaterialDTO> getMateriales() {
+        return materiales;
     }
 
-    public void setVersiones(List<VersionDTO> versiones) {
-        this.versiones = versiones;
+    public void setMateriales(List<MaterialDTO> materiales) {
+        this.materiales = materiales;
     }
 
-    /** Versión del color con su foto; el nombre es libre ("FORMAICA", "Tela lisa"...). */
-    public record VersionDTO(Long id, String nombre, String urlImagen) {
+    /** Material al que pertenece el color, con su foto en él (null: color sólido). */
+    public record MaterialDTO(Long materialId, String materialNombre, String urlImagen) {
     }
 
     public Boolean getActivo() {

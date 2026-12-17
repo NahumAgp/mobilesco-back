@@ -25,6 +25,11 @@ public class JpaProductoColorValidationAdapter implements ProductoColorValidatio
     public boolean existsByColorId(Long colorId) {
         return productoRepository.existsByColorId(colorId);
     }
+
+    @Override
+    public boolean existsByColorIdAndMaterialId(Long colorId, Long materialId) {
+        return productoRepository.existsByColorIdAndMaterialId(colorId, materialId);
+    }
 }
 
 

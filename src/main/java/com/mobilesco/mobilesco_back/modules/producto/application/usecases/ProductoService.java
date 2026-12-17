@@ -126,6 +126,9 @@ public class ProductoService {
                 .orElseThrow(() -> new ResourceNotFoundException("Material no encontrado"));
 
 
+        // El color queda en la lista de colores del material (sólido si aún no tiene foto en él).
+        color.ligar(material);
+
         List<ProductoComplementoModel> complementos = construirComplementos(dto.getComplementos());
 
         String skuGenerado = generarSkuProducto(modelo, nivel, material, color) + sufijoComplementos(complementos);
@@ -147,7 +150,6 @@ public class ProductoService {
                 .modelo(modelo)
                 .nivel(nivel)
                 .material(material)
-                .colorVersion(ColorModel.normalizarNombreVersion(dto.getColorVersion()))
                 .color(color)
                 .activo(dto.getActivo() == null || Boolean.TRUE.equals(dto.getActivo()))
                 .build();
@@ -262,16 +264,9 @@ public class ProductoService {
 
         producto.setModelo(modelo);
         producto.setNivel(nivel);
-        boolean cambiaColor = !Objects.equals(id(producto.getColor()), id(color));
         producto.setColor(color);
         producto.setMaterial(material);
-        if (dto.getColorVersion() != null) {
-            // Vacío: color sólido.
-            producto.setColorVersion(ColorModel.normalizarNombreVersion(dto.getColorVersion()));
-        } else if (cambiaColor) {
-            // Otro color: la versión anterior ya no aplica.
-            producto.setColorVersion(null);
-        }
+        color.ligar(material);
         if (cambianComplementos) {
             // Se quitan antes de agregar: hay un único por producto y tipo.
             producto.getComplementos().clear();
@@ -599,7 +594,6 @@ public class ProductoService {
         response.setColorCodigo(producto.getColor() != null ? producto.getColor().getCodigo() : null);
         response.setColorHex(producto.getColor() != null ? producto.getColor().getHex() : null);
         response.setColorImagen(producto.imagenDelColor());
-        response.setColorVersion(producto.getColorVersion());
         response.setMaterialId(producto.getMaterial() != null ? producto.getMaterial().getId() : null);
         response.setMaterialNombre(producto.getMaterial() != null ? producto.getMaterial().getNombre() : null);
         response.setComplementos(ordenarComplementos(producto.getComplementos()).stream()

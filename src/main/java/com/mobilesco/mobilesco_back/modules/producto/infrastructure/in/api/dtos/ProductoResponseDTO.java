@@ -69,9 +69,6 @@ public class ProductoResponseDTO {
     @JsonProperty("nombre_material")
     private String materialNombre;
 
-    /** Versión del color que lleva (nombre libre); null = color sólido. */
-    private String colorVersion;
-
     /** Complementos del producto en el orden de sus tipos. */
     private List<ProductoComplementoResponseDTO> complementos;
 

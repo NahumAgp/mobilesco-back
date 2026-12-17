@@ -19,7 +19,9 @@ import com.mobilesco.mobilesco_back.modules.color.application.ports.ColorPersist
 import com.mobilesco.mobilesco_back.modules.color.application.ports.ProductoColorValidationPort;
 import com.mobilesco.mobilesco_back.modules.color.domain.models.ColorModel;
 import com.mobilesco.mobilesco_back.modules.color.infrastructure.in.api.dtos.ColorResponseDTO;
-import com.mobilesco.mobilesco_back.modules.color.domain.models.ColorVersionModel;
+import com.mobilesco.mobilesco_back.modules.color.domain.models.ColorMaterialModel;
+import com.mobilesco.mobilesco_back.modules.material.domain.models.MaterialModel;
+import com.mobilesco.mobilesco_back.modules.material.infrastructure.out.persistence.repositories.MaterialRepository;
 import com.mobilesco.mobilesco_back.modules.imagen.application.usecases.AlmacenamientoImagenesService;
 import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.BadRequestException;
 
@@ -28,7 +30,10 @@ class ColorFotoServiceTest {
     private ColorPersistencePort colores;
     private ProductoColorValidationPort productos;
     private AlmacenamientoImagenesService almacenamiento;
+    private MaterialRepository materiales;
     private ColorServiceImpl service;
+    private MaterialModel panelart;
+    private MaterialModel polipropileno;
     private ColorModel nogal;
     private final MockMultipartFile archivo =
             new MockMultipartFile("archivo", "nogal.jpg", "image/jpeg", new byte[] {1, 2, 3});
@@ -38,7 +43,10 @@ class ColorFotoServiceTest {
         colores = mock(ColorPersistencePort.class);
         productos = mock(ProductoColorValidationPort.class);
         almacenamiento = mock(AlmacenamientoImagenesService.class);
-        service = new ColorServiceImpl(colores, productos, almacenamiento);
+        materiales = mock(MaterialRepository.class);
+        service = new ColorServiceImpl(colores, productos, almacenamiento, materiales);
+        panelart = material(4L, "PANELART");
+        polipropileno = material(5L, "POLIPROPILENO");
         nogal = new ColorModel();
         nogal.setId(7L);
         nogal.setCodigo("NO");
@@ -106,66 +114,79 @@ class ColorFotoServiceTest {
         verify(almacenamiento).eliminarImagenPublica("/uploads/colores/7/vieja.jpg");
     }
 
-    private void conVersion(long id, String nombre, String url) {
-        ColorVersionModel version = new ColorVersionModel();
-        version.setId(id);
-        version.setColor(nogal);
-        version.setNombre(nombre);
-        version.setUrlImagen(url);
-        nogal.getVersiones().add(version);
+    private MaterialModel material(long id, String nombre) {
+        MaterialModel material = new MaterialModel();
+        material.setId(id);
+        material.setNombre(nombre);
+        when(materiales.findById(id)).thenReturn(Optional.of(material));
+        return material;
+    }
+
+    private ColorMaterialModel enMaterial(MaterialModel material, String url) {
+        ColorMaterialModel liga = nogal.ligar(material);
+        liga.setUrlImagen(url);
+        return liga;
     }
 
     @Test
-    void versionConNombreLibreSeAgregaSinTocarElHex() throws Exception {
-        when(almacenamiento.guardarImagenColor(7L, archivo)).thenReturn("/uploads/colores/7/tela.jpg");
+    void agregarAUnMaterialLoDejaEnColorSolido() {
+        ColorResponseDTO dto = service.agregarMaterial(7L, 4L);
 
-        ColorResponseDTO dto = service.guardarVersion(7L, "  Tela   lisa ", archivo);
+        assertEquals(1, dto.getMateriales().size());
+        assertEquals("PANELART", dto.getMateriales().get(0).materialNombre());
+        assertNull(dto.getMateriales().get(0).urlImagen());
+        // Agregarlo otra vez no lo duplica.
+        assertEquals(1, service.agregarMaterial(7L, 4L).getMateriales().size());
+    }
 
-        assertEquals(1, dto.getVersiones().size());
-        assertEquals("Tela lisa", dto.getVersiones().get(0).nombre());
-        assertEquals("/uploads/colores/7/tela.jpg", dto.getVersiones().get(0).urlImagen());
-        assertNull(dto.getUrlImagen());
+    @Test
+    void fotoEnUnMaterialLoAgregaYReemplazaLaAnterior() throws Exception {
+        when(almacenamiento.guardarImagenColor(7L, archivo)).thenReturn("/uploads/colores/7/panelart.jpg");
+
+        ColorResponseDTO dto = service.guardarImagenMaterial(7L, 4L, archivo);
+
+        assertEquals("/uploads/colores/7/panelart.jpg", dto.getMateriales().get(0).urlImagen());
         assertEquals("#6B4226", dto.getHex());
-    }
 
-    @Test
-    void mismoNombreReemplazaLaFotoYBorraLaAnterior() throws Exception {
-        conVersion(1L, "FORMAICA", "/uploads/colores/7/vieja.jpg");
         when(almacenamiento.guardarImagenColor(7L, archivo)).thenReturn("/uploads/colores/7/nueva.jpg");
-
-        ColorResponseDTO dto = service.guardarVersion(7L, "formaica", archivo);
-
-        assertEquals(1, dto.getVersiones().size());
-        assertEquals("FORMAICA", dto.getVersiones().get(0).nombre());
-        assertEquals("/uploads/colores/7/nueva.jpg", dto.getVersiones().get(0).urlImagen());
-        verify(almacenamiento).eliminarImagenPublica("/uploads/colores/7/vieja.jpg");
+        dto = service.guardarImagenMaterial(7L, 4L, archivo);
+        assertEquals(1, dto.getMateriales().size());
+        assertEquals("/uploads/colores/7/nueva.jpg", dto.getMateriales().get(0).urlImagen());
+        verify(almacenamiento).eliminarImagenPublica("/uploads/colores/7/panelart.jpg");
     }
 
     @Test
-    void versionSinNombreNoSeGuarda() throws Exception {
-        assertThrows(BadRequestException.class, () -> service.guardarVersion(7L, "   ", archivo));
-        verify(almacenamiento, never()).guardarImagenColor(any(), any());
+    void quitarLaFotoLoDejaEnElMaterialEnColorSolido() throws Exception {
+        enMaterial(panelart, "/uploads/colores/7/panelart.jpg");
+
+        ColorResponseDTO dto = service.eliminarImagenMaterial(7L, 4L);
+
+        assertEquals(1, dto.getMateriales().size());
+        assertNull(dto.getMateriales().get(0).urlImagen());
+        verify(almacenamiento).eliminarImagenPublica("/uploads/colores/7/panelart.jpg");
     }
 
     @Test
-    void quitarVersionSoloQuitaEsa() throws Exception {
-        conVersion(1L, "FORMAICA", "/uploads/colores/7/formaica.jpg");
-        conVersion(2L, "PANELART", "/uploads/colores/7/panelart.jpg");
+    void quitarDeUnMaterialSoloQuitaEseYNoSiHayProductos() throws Exception {
+        enMaterial(panelart, "/uploads/colores/7/panelart.jpg");
+        enMaterial(polipropileno, null);
+        when(productos.existsByColorIdAndMaterialId(7L, 5L)).thenReturn(true);
 
-        ColorResponseDTO dto = service.eliminarVersion(7L, 1L);
+        assertThrows(BadRequestException.class, () -> service.quitarMaterial(7L, 5L));
 
-        assertEquals(1, dto.getVersiones().size());
-        assertEquals("PANELART", dto.getVersiones().get(0).nombre());
-        verify(almacenamiento).eliminarImagenPublica("/uploads/colores/7/formaica.jpg");
+        ColorResponseDTO dto = service.quitarMaterial(7L, 4L);
+        assertEquals(1, dto.getMateriales().size());
+        assertEquals("POLIPROPILENO", dto.getMateriales().get(0).materialNombre());
+        verify(almacenamiento).eliminarImagenPublica("/uploads/colores/7/panelart.jpg");
     }
 
     @Test
-    void elProductoUsaLaFotoDeSuVersionYSinVersionEsColorSolido() {
-        nogal.setUrlImagen("/uploads/colores/7/general.jpg");
-        conVersion(1L, "Formaica brillante", "/uploads/colores/7/formaica.jpg");
+    void cadaMaterialUsaSuFotoOSuHex() {
+        enMaterial(panelart, "/uploads/colores/7/panelart.jpg");
+        enMaterial(polipropileno, null);
 
-        assertEquals("/uploads/colores/7/formaica.jpg", nogal.imagenPara("FORMAICA BRILLANTE"));
-        assertNull(nogal.imagenPara("Tela"));
-        assertNull(nogal.imagenPara(null));
+        assertEquals("/uploads/colores/7/panelart.jpg", nogal.imagenPara(4L));
+        assertNull(nogal.imagenPara(5L));
+        assertNull(nogal.imagenPara(99L));
     }
 }

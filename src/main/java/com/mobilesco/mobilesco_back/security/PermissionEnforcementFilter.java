@@ -127,8 +127,8 @@ public class PermissionEnforcementFilter extends OncePerRequestFilter {
         if (path.endsWith("/ajustar-stock")) return "ACTION_STOCK_ADJUSTMENTS";
         if (path.endsWith("/costo-cotizacion") || path.endsWith("/costos")) return "ACTION_INSUMOS_COSTS";
         if (path.matches(".*/empleados/[^/]+/foto$")) return "ACTION_EMPLOYEES_PHOTO";
-        // Poner o quitar la foto de un color es editarlo, aunque llegue por POST o DELETE.
-        if (path.matches("/api/v1/colores/[^/]+/(materiales/[^/]+/)?imagen")) return "ACTION_COLORS_EDIT";
+        // Poner o quitar la foto de un color, o agregarlo a un material o quitarlo de él, es editarlo.
+        if (path.matches("/api/v1/colores/[^/]+/(imagen|materiales/[^/]+(/imagen)?)")) return "ACTION_COLORS_EDIT";
         if (path.endsWith("/reporte/excel")) return exportPermission(rule.view());
         if ((path.endsWith("/activar") || path.endsWith("/desactivar") || path.endsWith("/estado"))) {
             String statusPermission = statusPermission(rule.view());

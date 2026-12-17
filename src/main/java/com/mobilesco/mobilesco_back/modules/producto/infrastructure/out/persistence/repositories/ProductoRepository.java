@@ -83,6 +83,8 @@ public interface ProductoRepository extends JpaRepository<ProductoModel, Long> {
 
     boolean existsByColorId(Long colorId);
 
+    boolean existsByColorIdAndMaterialId(Long colorId, Long materialId);
+
     boolean existsByMaterialId(Long materialId);
 
     @Query("SELECT p FROM ProductoModel p WHERE " +

@@ -88,14 +88,10 @@ public class ProductoModel {
                 foreignKey = @ForeignKey(name = "fk_producto_material"))
     private MaterialModel material;
 
-    /** Versión del color que lleva (nombre libre: "FORMAICA", "Tela lisa"…). Null: color sólido. */
-    @Column(name = "color_version", length = 120)
-    private String colorVersion;
-
-    /** Foto del color en este producto: la de su versión o null (color sólido: se usa el hex). */
+    /** Foto del color en el material de este producto, o null (color sólido: se usa el hex). */
     public String imagenDelColor() {
-        if (color == null) return null;
-        return color.imagenPara(colorVersion);
+        if (color == null || material == null) return null;
+        return color.imagenPara(material.getId());
     }
 
     @Column(name = "caracteristicas", length = 500)

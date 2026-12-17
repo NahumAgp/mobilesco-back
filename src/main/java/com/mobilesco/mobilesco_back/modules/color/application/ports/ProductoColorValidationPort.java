@@ -10,6 +10,8 @@ package com.mobilesco.mobilesco_back.modules.color.application.ports;
 public interface ProductoColorValidationPort {
 
     boolean existsByColorId(Long colorId);
+
+    boolean existsByColorIdAndMaterialId(Long colorId, Long materialId);
 }
 
 
