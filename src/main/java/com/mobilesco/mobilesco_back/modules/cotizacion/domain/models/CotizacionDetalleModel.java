@@ -37,6 +37,9 @@ public class CotizacionDetalleModel {
     @Column(nullable = false)
     private Integer cantidad;
 
+    @Column(name = "color_estructura", length = 60)
+    private String colorEstructura;
+
     @Column(name = "utilidad_porcentaje", precision = 7, scale = 2)
     private BigDecimal utilidadPorcentaje;
 

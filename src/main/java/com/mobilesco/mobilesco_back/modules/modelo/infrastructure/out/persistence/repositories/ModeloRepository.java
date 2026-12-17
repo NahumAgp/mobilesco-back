@@ -12,6 +12,7 @@ import java.util.Optional;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -25,6 +26,13 @@ public interface ModeloRepository extends JpaRepository<ModeloModel, Long> {
     List<ModeloModel> findByFamiliaId(Long familiaId);
 
     List<ModeloModel> findByActivo(Boolean activo);
+
+    /** Modelos que se muestran en las listas: todos menos los quitados con {@code eliminado}. */
+    List<ModeloModel> findByEliminadoFalse();
+
+    List<ModeloModel> findByEliminadoFalse(Sort sort);
+
+    List<ModeloModel> findByFamiliaIdAndEliminadoFalse(Long familiaId);
 
     boolean existsByFamiliaId(Long familiaId);
 
@@ -41,7 +49,7 @@ public interface ModeloRepository extends JpaRepository<ModeloModel, Long> {
     @Query("SELECT CASE WHEN COUNT(m) > 0 THEN true ELSE false END FROM ModeloModel m JOIN m.materiales material WHERE material.id = :materialId")
     boolean existsByMaterialesId(@Param("materialId") Long materialId);
 
-    @Query("SELECT p FROM ModeloModel p WHERE " +
+    @Query("SELECT p FROM ModeloModel p WHERE p.eliminado = false AND " +
            "(:codigo IS NULL OR LOWER(p.codigo) LIKE LOWER(CONCAT('%', :codigo, '%'))) AND " +
            "(:nombre IS NULL OR LOWER(p.nombre) LIKE LOWER(CONCAT('%', :nombre, '%'))) AND " +
            "(:familiaId IS NULL OR p.familia.id = :familiaId)")
@@ -55,7 +63,8 @@ public interface ModeloRepository extends JpaRepository<ModeloModel, Long> {
             SELECT m FROM ModeloModel m
             LEFT JOIN m.familia f
             LEFT JOIN f.linea l
-            WHERE (:activo IS NULL OR m.activo = :activo)
+            WHERE m.eliminado = false
+              AND (:activo IS NULL OR m.activo = :activo)
               AND (:familiaId IS NULL OR f.id = :familiaId)
               AND (:lineaId IS NULL OR l.id = :lineaId)
               AND (

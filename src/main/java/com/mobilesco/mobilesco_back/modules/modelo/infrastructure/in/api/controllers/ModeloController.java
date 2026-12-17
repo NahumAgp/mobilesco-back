@@ -29,9 +29,11 @@ import org.springframework.web.multipart.MultipartFile;
 import com.mobilesco.mobilesco_back.config.ApiPaths;
 import com.mobilesco.mobilesco_back.dto.common.PageResponseDTO;
 import com.mobilesco.mobilesco_back.modules.modelo.application.usecases.ModeloBuscadorService;
+import com.mobilesco.mobilesco_back.modules.modelo.application.usecases.ModeloEliminacionService;
 import com.mobilesco.mobilesco_back.modules.modelo.application.usecases.ModeloService;
 import com.mobilesco.mobilesco_back.modules.modelo.infrastructure.in.api.dtos.ModeloBuscadorDTO;
 import com.mobilesco.mobilesco_back.modules.modelo.infrastructure.in.api.dtos.ModeloCreateDTO;
+import com.mobilesco.mobilesco_back.modules.modelo.infrastructure.in.api.dtos.ModeloEliminacionDTO;
 import com.mobilesco.mobilesco_back.modules.modelo.infrastructure.in.api.dtos.ModeloInsumoDTO;
 import com.mobilesco.mobilesco_back.modules.modelo.infrastructure.in.api.dtos.ModeloMedidasDTO;
 import com.mobilesco.mobilesco_back.modules.modelo.infrastructure.in.api.dtos.ModeloOperacionDTO;
@@ -49,8 +51,11 @@ public class ModeloController {
 
     private final ModeloService modeloService;
     private final ModeloBuscadorService modeloBuscadorService;
+    private final ModeloEliminacionService modeloEliminacionService;
 
-    public ModeloController(ModeloService modeloService, ModeloBuscadorService modeloBuscadorService) {
+    public ModeloController(ModeloService modeloService, ModeloBuscadorService modeloBuscadorService,
+                            ModeloEliminacionService modeloEliminacionService) {
+        this.modeloEliminacionService = modeloEliminacionService;
         this.modeloService = modeloService;
         this.modeloBuscadorService = modeloBuscadorService;
     }
@@ -196,7 +201,20 @@ public class ModeloController {
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> eliminar(@PathVariable Long id) {
-        modeloService.eliminar(id);
+        modeloEliminacionService.eliminar(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** Cuántos productos se borrarían y qué movimientos impiden borrarlo. */
+    @GetMapping("/{id}/eliminacion")
+    public ResponseEntity<ModeloEliminacionDTO> revisarEliminacion(@PathVariable Long id) {
+        return ResponseEntity.ok(modeloEliminacionService.revisar(id));
+    }
+
+    /** Para modelos con ventas: queda inactivo y deja de aparecer en la lista, sin perder su historial. Pide el permiso de eliminar. */
+    @DeleteMapping("/{id}/lista")
+    public ResponseEntity<Void> quitarDeLista(@PathVariable Long id) {
+        modeloEliminacionService.quitarDeLista(id);
         return ResponseEntity.noContent().build();
     }
 }

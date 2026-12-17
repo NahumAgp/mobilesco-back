@@ -127,4 +127,21 @@ class AccesoArchivosServiceTest {
         assertThrows(NotFoundException.class,
                 () -> service.cargarImagenProducto(20L, "contenido.jpg"));
     }
+
+    @Test
+    void fotoDeColorSeSirvePublicamenteYNoAceptaRutasRaras() throws Exception {
+        Path carpeta = uploadsDir.resolve("colores/25");
+        Files.createDirectories(carpeta);
+        ImageIO.write(
+                new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB),
+                "jpg",
+                carpeta.resolve("formaica.jpg").toFile()
+        );
+
+        var archivo = service.cargarImagenColor(25L, "formaica.jpg");
+
+        assertTrue(archivo.recurso().exists());
+        assertEquals("image/jpeg", archivo.mediaType().toString());
+        assertThrows(NotFoundException.class, () -> service.cargarImagenColor(25L, "../25/formaica.jpg"));
+    }
 }

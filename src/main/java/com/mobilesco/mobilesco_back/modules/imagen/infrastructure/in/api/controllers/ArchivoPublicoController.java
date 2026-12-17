@@ -38,6 +38,15 @@ public class ArchivoPublicoController {
         return responder(accesoArchivosService.cargarImagenProducto(productoId, nombreArchivo));
     }
 
+    /** Fotos de colores (generales y por material): públicas como las de modelo, las usa el catálogo. */
+    @GetMapping("/colores/{colorId}/{nombreArchivo:.+}")
+    public ResponseEntity<Resource> obtenerImagenColor(
+            @PathVariable Long colorId,
+            @PathVariable String nombreArchivo
+    ) {
+        return responder(accesoArchivosService.cargarImagenColor(colorId, nombreArchivo));
+    }
+
     @GetMapping("/empresa/logos/{variante}/{nombreArchivo:.+}")
     public ResponseEntity<Resource> obtenerLogoEmpresa(
             @PathVariable String variante,

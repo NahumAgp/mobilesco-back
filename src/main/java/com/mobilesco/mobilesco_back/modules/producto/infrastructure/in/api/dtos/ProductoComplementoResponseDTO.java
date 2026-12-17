@@ -19,4 +19,5 @@ public class ProductoComplementoResponseDTO {
     private String colorCodigo;
     private String colorNombre;
     private String colorHex;
+    private String colorImagen;
 }

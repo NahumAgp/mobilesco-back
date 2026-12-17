@@ -1,5 +1,6 @@
 package com.mobilesco.mobilesco_back.modules.ordenproduccion.application.usecases;
 
+import com.mobilesco.mobilesco_back.modules.shared.domain.ColorEstructura;
 import java.math.*;
 import java.time.*;
 import java.nio.charset.StandardCharsets;
@@ -39,7 +40,7 @@ import lombok.RequiredArgsConstructor;
 
 @Service @RequiredArgsConstructor
 public class OrdenProduccionService {
-    static final String COLOR_ESTRUCTURA_DEFAULT="NEGRO";
+    static final String COLOR_ESTRUCTURA_DEFAULT=ColorEstructura.PREDETERMINADO;
     private static final BigDecimal CIEN = new BigDecimal("100");
     private final OrdenProduccionRepository ordenRepository;
     private final OrdenProduccionOperacionRepository operacionOrdenRepository;
@@ -384,7 +385,15 @@ public class OrdenProduccionService {
         partidas.stream().filter(x->x.getProductoId()!=null&&x.getColorEstructura()!=null)
             .forEach(x->colores.put(x.getProductoId(),limpiar(x.getColorEstructura())));
         orden.getDetalles().forEach(d->{ Long productoId=d.getProducto().getId();
-            if(colores.containsKey(productoId)) d.setColorEstructura(colores.get(productoId)==null?null:colores.get(productoId).toUpperCase(Locale.ROOT)); });
+            if(!colores.containsKey(productoId)) return;
+            String color=ColorEstructura.normalizar(colores.get(productoId));
+            PedidoVentaDetalleModel venta=d.getPedidoVentaDetalle();
+            if(venta!=null&&!color.equals(venta.getColorEstructura())){
+                if(venta.getCantidadReservada().signum()>0||venta.getCantidadProducida().signum()>0||venta.getCantidadEntregada().signum()>0)
+                    throw new ValidationException("El color de "+d.getSkuSnapshot()+" ya no puede cambiar: su venta tiene piezas listas o entregadas");
+                venta.setColorEstructura(color);
+            }
+            d.setColorEstructura(color); });
     }
     private void agregarPartida(OrdenProduccionModel orden,ProductoModel p,BigDecimal cantidad){
         if(cantidad==null||cantidad.signum()<=0||cantidad.stripTrailingZeros().scale()>0) throw new ValidationException("La cantidad planeada debe ser un número entero mayor a cero");
@@ -394,7 +403,7 @@ public class OrdenProduccionService {
     private void agregarPartida(OrdenProduccionModel orden,ProductoModel p,BigDecimal cantidad,PedidoVentaDetalleModel pedidoDetalle){
         if(cantidad==null||cantidad.signum()<=0||cantidad.stripTrailingZeros().scale()>0) throw new ValidationException("La cantidad planeada debe ser un número entero mayor a cero");
         orden.getDetalles().add(OrdenProduccionDetalleModel.builder().orden(orden).producto(p).pedidoVentaDetalle(pedidoDetalle)
-            .skuSnapshot(p.getSku()).nombreSnapshot(p.getNombre()).colorEstructura(COLOR_ESTRUCTURA_DEFAULT).cantidadPlaneada(cantidad.setScale(3))
+            .skuSnapshot(p.getSku()).nombreSnapshot(p.getNombre()).colorEstructura(ColorEstructura.normalizar(pedidoDetalle.getColorEstructura())).cantidadPlaneada(cantidad.setScale(3))
             .cantidadTerminada(BigDecimal.ZERO.setScale(3)).build());
     }
     private void actualizarPedidoVenta(OrdenProduccionModel orden,String usuario){

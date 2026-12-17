@@ -41,6 +41,7 @@ public class PedidoVentaResponseDTO {
         private Long productoId;
         private String sku;
         private String nombre;
+        private String colorEstructura;
         private BigDecimal cantidadSolicitada;
         private BigDecimal cantidadProducida;
         private BigDecimal cantidadReservada;

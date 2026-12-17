@@ -1,5 +1,7 @@
 package com.mobilesco.mobilesco_back.modules.cotizacion.application.usecases;
 
+import com.mobilesco.mobilesco_back.modules.shared.domain.ColorEstructura;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.Normalizer;
@@ -147,6 +149,7 @@ public class CotizacionService {
                     .skuSnapshot(producto.getSku())
                     .nombreSnapshot(producto.getNombre())
                     .cantidad(item.getCantidad())
+                    .colorEstructura(ColorEstructura.normalizar(item.getColorEstructura()))
                     .utilidadPorcentaje(utilidad == null ? null : escala(utilidad))
                     .costoUnitario(costoUnitario)
                     .costoInsumos(moneda(costos.getCostoInsumosConDesperdicio()))
@@ -235,6 +238,7 @@ public class CotizacionService {
             BigDecimal importe = precioUnitario.multiply(cantidad).setScale(2, RoundingMode.HALF_UP);
             cotizacion.agregarDetalle(CotizacionDetalleModel.builder().producto(producto).skuSnapshot(producto.getSku())
                     .nombreSnapshot(producto.getNombre()).cantidad(item.getCantidad())
+                    .colorEstructura(ColorEstructura.normalizar(item.getColorEstructura()))
                     .utilidadPorcentaje(utilidad == null ? null : escala(utilidad)).costoUnitario(costoUnitario)
                     .costoInsumos(moneda(costos.getCostoInsumosConDesperdicio()))
                     .costoOperaciones(moneda(costos.getCostoOperaciones()))
@@ -486,7 +490,7 @@ public class CotizacionService {
                 .notas(c.getNotas()).condiciones(c.getCondiciones()).fechaRegistro(c.getFechaRegistro())
                 .detalles(c.getDetalles().stream().map(d -> CotizacionResponseDTO.Detalle.builder()
                         .id(d.getId()).productoId(d.getProducto().getId()).sku(d.getSkuSnapshot())
-                        .nombre(d.getNombreSnapshot()).cantidad(d.getCantidad()).utilidadPorcentaje(d.getUtilidadPorcentaje())
+                        .nombre(d.getNombreSnapshot()).cantidad(d.getCantidad()).colorEstructura(d.getColorEstructura()).utilidadPorcentaje(d.getUtilidadPorcentaje())
                         .costoUnitario(d.getCostoUnitario())
                         .costoInsumos(d.getCostoInsumos()).costoOperaciones(d.getCostoOperaciones())
                         .costoCif(d.getCostoCif())

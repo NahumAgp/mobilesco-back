@@ -164,6 +164,10 @@ public class ProductoCreacionCompletaService {
             payload.setNivelId(resolverId(borrador.getCategoriaId(), borrador.getCategoriaRef(), categorias, "categoria"));
             payload.setMaterialId(resolverId(borrador.getMaterialId(), borrador.getMaterialRef(), materiales, "material"));
             payload.setColorId(resolverId(borrador.getColorId(), borrador.getColorRef(), colores, "color"));
+            if (borrador.getColorMaterialId() != null || borrador.getColorMaterialRef() != null) {
+                payload.setColorMaterialId(resolverId(
+                        borrador.getColorMaterialId(), borrador.getColorMaterialRef(), materiales, "material del color"));
+            }
             if (borrador.getComplementos() != null) {
                 payload.setComplementos(borrador.getComplementos().stream()
                         .map(item -> new ComplementoElegidoDTO(

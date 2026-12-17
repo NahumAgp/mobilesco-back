@@ -83,6 +83,7 @@ public SecurityFilterChain filterChain(
                 // Solo los recursos que forman parte del catalogo son publicos.
                 .requestMatchers(HttpMethod.GET,
                         "/uploads/modelos/**",
+                        "/uploads/colores/**",
                         "/uploads/productos/catalogo/**",
                         "/uploads/empresa/logos/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/configuracion/sistema/publica").permitAll()

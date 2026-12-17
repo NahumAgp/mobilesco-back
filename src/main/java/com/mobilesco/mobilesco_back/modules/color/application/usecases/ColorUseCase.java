@@ -10,6 +10,7 @@ package com.mobilesco.mobilesco_back.modules.color.application.usecases;
 import java.util.List;
 
 import org.springframework.data.domain.Pageable;
+import org.springframework.web.multipart.MultipartFile;
 
 import com.mobilesco.mobilesco_back.dto.common.PageResponseDTO;
 import com.mobilesco.mobilesco_back.modules.color.infrastructure.in.api.dtos.ColorCreateDTO;
@@ -33,6 +34,14 @@ public interface ColorUseCase {
     ColorResponseDTO obtenerPorNombre(String nombre);
 
     ColorResponseDTO actualizar(Long id, ColorUpdateDTO dto);
+
+    ColorResponseDTO actualizarImagen(Long id, MultipartFile archivo);
+
+    ColorResponseDTO eliminarImagen(Long id);
+
+    ColorResponseDTO actualizarImagenMaterial(Long id, Long materialId, MultipartFile archivo);
+
+    ColorResponseDTO eliminarImagenMaterial(Long id, Long materialId);
 
     ColorResponseDTO activar(Long id);
 

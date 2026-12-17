@@ -141,6 +141,29 @@ class ProductoCreacionCompletaServiceTest {
     }
 
     @Test
+    void guardaLaVersionDelColorAunqueSeaDeOtroMaterial() {
+        ProductoCreacionCompletaDTO request = new ProductoCreacionCompletaDTO();
+        request.setMateriales(List.of(material("material-ref")));
+        VarianteBorradorDTO formaica = variante("var-formaica");
+        formaica.setColorMaterialRef("material-ref");
+        VarianteBorradorDTO sinVersion = variante("var-sin-version");
+        request.setVariantes(List.of(formaica, sinVersion));
+
+        when(materialService.crear(any())).thenReturn(materialRespuesta(50L));
+        when(productoService.crear(any())).thenReturn(producto(70L), producto(71L));
+        when(modeloService.obtenerPorId(any())).thenReturn(modeloRespuesta(1L));
+
+        service.crear(request);
+
+        ArgumentCaptor<ProductoCreateDTO> captor = ArgumentCaptor.forClass(ProductoCreateDTO.class);
+        verify(productoService, times(2)).crear(captor.capture());
+        // La versión del color es un material nuevo; el producto conserva su propio material.
+        assertEquals(50L, captor.getAllValues().get(0).getColorMaterialId());
+        assertEquals(null, captor.getAllValues().get(1).getColorMaterialId());
+        assertEquals(captor.getAllValues().get(1).getMaterialId(), captor.getAllValues().get(0).getMaterialId());
+    }
+
+    @Test
     void combinaModeloExistenteConCatalogosNuevos() {
         ProductoCreacionCompletaDTO request = new ProductoCreacionCompletaDTO();
         request.setCategorias(List.of(categoria("categoria-ref", 1L)));

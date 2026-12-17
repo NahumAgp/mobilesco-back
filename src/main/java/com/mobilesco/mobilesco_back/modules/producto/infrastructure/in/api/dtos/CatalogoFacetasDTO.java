@@ -45,6 +45,7 @@ public class CatalogoFacetasDTO {
         private Long id;
         private String nombre;
         private String hex;
+        private String urlImagen;
         private Long conteo;
     }
 

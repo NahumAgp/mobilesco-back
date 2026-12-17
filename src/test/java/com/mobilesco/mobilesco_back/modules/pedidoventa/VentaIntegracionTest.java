@@ -56,7 +56,7 @@ class VentaIntegracionTest {
     void datos() {
         String clave = UUID.randomUUID().toString().substring(0, 8);
         producto = productoRepository.saveAndFlush(ProductoModel.builder().sku("V-" + clave).nombre("Silla " + clave).activo(true).build());
-        inventarioRepository.saveAndFlush(InventarioProductoTerminadoModel.builder().producto(producto)
+        inventarioRepository.saveAndFlush(InventarioProductoTerminadoModel.builder().producto(producto).color("NEGRO")
                 .existencia(new BigDecimal("5.000")).reservado(new BigDecimal("3.000")).build());
         venta = PedidoVentaModel.builder().folio("PV-" + clave).estado(EstadoPedidoVenta.EN_PRODUCCION).fechaPedido(HOY)
                 .total(new BigDecimal("1000.00")).creadoPor(VENDEDOR).actualizadoPor(VENDEDOR).detalles(new ArrayList<>()).build();
@@ -121,7 +121,7 @@ class VentaIntegracionTest {
     void soloEntregaPiezasListasYDescuentaLaExistencia() {
         assertThatThrownBy(() -> pedidos.entregar(venta.getId(), entrega("4"), VENDEDOR)).hasMessageContaining("Piezas listas");
         assertThat(pedidos.entregar(venta.getId(), entrega("3"), VENDEDOR).getEstado()).isEqualTo("PARCIALMENTE_ENTREGADO");
-        var inventario = inventarioRepository.findByProductoId(producto.getId()).orElseThrow();
+        var inventario = inventarioRepository.findForUpdate(producto.getId(), "NEGRO").orElseThrow();
         assertThat(inventario.getExistencia()).isEqualByComparingTo("2");
         assertThat(inventario.getReservado()).isZero();
         assertThat(ventas.entregas(venta.getId())).singleElement().satisfies(e -> assertThat(e.cantidad()).isEqualByComparingTo("3"));

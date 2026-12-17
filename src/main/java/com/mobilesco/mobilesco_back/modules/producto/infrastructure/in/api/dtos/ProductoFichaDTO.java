@@ -45,6 +45,7 @@ public class ProductoFichaDTO {
         private String codigo;
         private String nombre;
         private String hex;
+        private String urlImagen;
     }
 
     @Data
@@ -80,6 +81,7 @@ public class ProductoFichaDTO {
         private Long colorId;
         private String colorNombre;
         private String colorHex;
+        private String colorImagen;
         private Long materialId;
         private String materialNombre;
         private Double ancho;

@@ -1,21 +1,36 @@
 package com.mobilesco.mobilesco_back.modules.productoterminado.infrastructure.out.persistence.repositories;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
-import org.springframework.data.domain.*;
 import org.springframework.data.jpa.repository.*;
 import org.springframework.data.repository.query.Param;
+import com.mobilesco.mobilesco_back.modules.ordenproduccion.domain.models.OrdenProduccionDetalleModel;
+import com.mobilesco.mobilesco_back.modules.pedidoventa.domain.models.PedidoVentaDetalleModel;
 import com.mobilesco.mobilesco_back.modules.productoterminado.domain.models.InventarioProductoTerminadoModel;
 import jakarta.persistence.LockModeType;
 
 public interface InventarioProductoTerminadoRepository extends JpaRepository<InventarioProductoTerminadoModel, Long> {
-    Optional<InventarioProductoTerminadoModel> findByProductoId(Long productoId);
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select i from InventarioProductoTerminadoModel i where i.producto.id = :productoId")
-    Optional<InventarioProductoTerminadoModel> findByProductoIdForUpdate(@Param("productoId") Long productoId);
+    @Query("select i from InventarioProductoTerminadoModel i where i.producto.id = :productoId and i.color = :color")
+    Optional<InventarioProductoTerminadoModel> findForUpdate(@Param("productoId") Long productoId, @Param("color") String color);
+
+    /** Existencias con piezas sin dueño. */
+    @Query("select i from InventarioProductoTerminadoModel i where i.existencia > i.reservado")
+    List<InventarioProductoTerminadoModel> conLibres();
+
+    /** Partidas de venta con piezas terminadas apartadas y aún sin entregar. */
     @Query("""
-        select i from InventarioProductoTerminadoModel i
-        where (:texto is null or lower(i.producto.sku) like lower(concat('%', :texto, '%'))
-             or lower(i.producto.nombre) like lower(concat('%', :texto, '%')))
+        select d from PedidoVentaDetalleModel d join fetch d.pedido p left join fetch p.cliente join fetch d.producto
+        where d.cantidadReservada > 0
+          and p.estado <> com.mobilesco.mobilesco_back.modules.pedidoventa.domain.models.EstadoPedidoVenta.CANCELADO
         """)
-    Page<InventarioProductoTerminadoModel> buscar(@Param("texto") String texto, Pageable pageable);
+    List<PedidoVentaDetalleModel> partidasConDueno();
+
+    @Query("""
+        select od from OrdenProduccionDetalleModel od join fetch od.orden o
+        where od.pedidoVentaDetalle.id in :detalleIds
+          and o.estado <> com.mobilesco.mobilesco_back.modules.ordenproduccion.domain.models.EstadoOrdenProduccion.CANCELADA
+        """)
+    List<OrdenProduccionDetalleModel> partidasDeOrden(@Param("detalleIds") Collection<Long> detalleIds);
 }

@@ -143,6 +143,9 @@ public class ProductoCreacionCompletaDTO {
         private String materialRef;
         private Long colorId;
         private String colorRef;
+        /** Versión del color: material (existente o nuevo) del que es el color. Opcional. */
+        private Long colorMaterialId;
+        private String colorMaterialRef;
         @Valid
         private List<ComplementoVarianteDTO> complementos = new ArrayList<>();
     }

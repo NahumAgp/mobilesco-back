@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.multipart.MultipartFile;
 
 import com.mobilesco.mobilesco_back.config.ApiPaths;
 import com.mobilesco.mobilesco_back.modules.color.domain.models.ColorModel;
@@ -99,6 +101,36 @@ public class ColorController {
             @PathVariable Long id,
             @Valid @RequestBody ColorUpdateDTO dto) {
         return ResponseEntity.ok(colorService.actualizar(id, dto));
+    }
+
+    /** Sube o reemplaza la foto del color (JPG, PNG o WEBP). */
+    @PostMapping(value = "/{id}/imagen", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ColorResponseDTO> subirImagen(
+            @PathVariable Long id,
+            @RequestParam("archivo") MultipartFile archivo) {
+        return ResponseEntity.ok(colorService.actualizarImagen(id, archivo));
+    }
+
+    /** Quita la foto: el color vuelve a mostrarse con su hex. */
+    @DeleteMapping("/{id}/imagen")
+    public ResponseEntity<ColorResponseDTO> eliminarImagen(@PathVariable Long id) {
+        return ResponseEntity.ok(colorService.eliminarImagen(id));
+    }
+
+    /** Foto del color en un material: BLANCO en formaica, en panelart... */
+    @PostMapping(value = "/{id}/materiales/{materialId}/imagen", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ColorResponseDTO> subirImagenMaterial(
+            @PathVariable Long id,
+            @PathVariable Long materialId,
+            @RequestParam("archivo") MultipartFile archivo) {
+        return ResponseEntity.ok(colorService.actualizarImagenMaterial(id, materialId, archivo));
+    }
+
+    @DeleteMapping("/{id}/materiales/{materialId}/imagen")
+    public ResponseEntity<ColorResponseDTO> eliminarImagenMaterial(
+            @PathVariable Long id,
+            @PathVariable Long materialId) {
+        return ResponseEntity.ok(colorService.eliminarImagenMaterial(id, materialId));
     }
 
     @PatchMapping("/{id}/activar")

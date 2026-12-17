@@ -74,6 +74,11 @@ public class AccesoArchivosService {
         return cargarImagen(Paths.get("productos", "catalogo", productoId.toString(), nombreArchivo));
     }
 
+    public ArchivoDescargable cargarImagenColor(Long colorId, String nombreArchivo) {
+        validarIdentificadorYNombre(colorId, nombreArchivo);
+        return cargarImagen(Paths.get("colores", colorId.toString(), nombreArchivo));
+    }
+
     public ArchivoDescargable cargarLogoEmpresa(String variante, String nombreArchivo) {
         if (!Set.of("sistema", "documentos", "catalogo").contains(variante)
                 || !esNombreAlmacenadoSeguro(nombreArchivo)) {

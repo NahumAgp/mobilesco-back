@@ -46,6 +46,7 @@ public class CotizacionResponseDTO {
         private String sku;
         private String nombre;
         private Integer cantidad;
+        private String colorEstructura;
         private BigDecimal utilidadPorcentaje;
         private BigDecimal costoUnitario;
         private BigDecimal costoInsumos;

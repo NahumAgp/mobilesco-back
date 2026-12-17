@@ -61,12 +61,17 @@ public class ProductoResponseDTO {
     private String colorCodigo;
 
     private String colorHex;
+    private String colorImagen;
 
     @JsonProperty("id_material")
     private Long materialId;
 
     @JsonProperty("nombre_material")
     private String materialNombre;
+
+    /** Versión del color: material del que es su color (null = el del producto). */
+    private Long colorMaterialId;
+    private String colorMaterialNombre;
 
     /** Complementos del producto en el orden de sus tipos. */
     private List<ProductoComplementoResponseDTO> complementos;

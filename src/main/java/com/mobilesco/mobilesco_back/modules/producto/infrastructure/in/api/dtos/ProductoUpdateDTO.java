@@ -56,6 +56,9 @@ public class ProductoUpdateDTO {
     @JsonProperty("id_material")
     private Long materialId;
 
+    /** Material de la versión del color. Null la conserva si el color no cambia; al cambiar el color se quita. */
+    private Long colorMaterialId;
+
     /** Complementos (paleta, asiento...): uno por tipo, con modelo y color. Null conserva los actuales; una lista vacía los quita. */
     @jakarta.validation.Valid
     private java.util.List<ComplementoElegidoDTO> complementos;

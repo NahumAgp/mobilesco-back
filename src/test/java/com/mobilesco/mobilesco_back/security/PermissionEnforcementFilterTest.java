@@ -43,6 +43,21 @@ class PermissionEnforcementFilterTest {
     }
 
     @Test
+    void ponerOQuitarFotoDeColorEsEditarlo() throws Exception {
+        autenticar("VIEW_COLORS", "ACTION_COLORS_CREATE", "ACTION_COLORS_DELETE");
+        assertEquals(403, ejecutar("POST", "/api/v1/colores/7/imagen").getStatus());
+        assertEquals(403, ejecutar("DELETE", "/api/v1/colores/7/imagen").getStatus());
+
+        autenticar("VIEW_COLORS", "ACTION_COLORS_EDIT");
+        assertEquals(200, ejecutar("POST", "/api/v1/colores/7/imagen").getStatus());
+        assertEquals(200, ejecutar("DELETE", "/api/v1/colores/7/imagen").getStatus());
+        assertEquals(200, ejecutar("POST", "/api/v1/colores/7/materiales/3/imagen").getStatus());
+
+        autenticar("VIEW_COLORS", "ACTION_COLORS_CREATE");
+        assertEquals(403, ejecutar("POST", "/api/v1/colores/7/materiales/3/imagen").getStatus());
+    }
+
+    @Test
     void direccionGeneralPuedeEjecutarAccionesSinPermisosGranulares() throws Exception {
         autenticar("ROLE_DIRECTOR_GENERAL");
         assertEquals(200, ejecutar("POST", "/api/v1/insumos").getStatus());

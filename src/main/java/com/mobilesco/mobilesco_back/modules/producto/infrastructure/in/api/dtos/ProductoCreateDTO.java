@@ -60,6 +60,9 @@ public class ProductoCreateDTO {
     @JsonProperty("id_material")
     private Long materialId;
 
+    /** Material de la versión del color (opcional; sin él se usa el del producto). */
+    private Long colorMaterialId;
+
     /** Complementos (paleta, asiento...): uno por tipo, con modelo y color. Vacío si no lleva. */
     @jakarta.validation.Valid
     private java.util.List<ComplementoElegidoDTO> complementos = new java.util.ArrayList<>();

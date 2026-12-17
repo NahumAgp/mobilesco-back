@@ -21,6 +21,7 @@ import com.mobilesco.mobilesco_back.modules.productoterminado.application.usecas
 import com.mobilesco.mobilesco_back.modules.ordenproduccion.application.usecases.OrdenProduccionService;
 import com.mobilesco.mobilesco_back.modules.ordenproduccion.infrastructure.in.api.dtos.OrdenProduccionAccionesDTO.Conversion;
 import com.mobilesco.mobilesco_back.modules.shared.application.exceptions.*;
+import com.mobilesco.mobilesco_back.modules.shared.domain.ColorEstructura;
 import lombok.RequiredArgsConstructor;
 
 @Service @RequiredArgsConstructor
@@ -87,6 +88,7 @@ public class PedidoVentaService {
         for (CotizacionDetalleModel item : cotizacion.getDetalles()) {
             pedido.agregarDetalle(PedidoVentaDetalleModel.builder()
                     .producto(item.getProducto()).skuSnapshot(item.getSkuSnapshot()).nombreSnapshot(item.getNombreSnapshot())
+                    .colorEstructura(ColorEstructura.normalizar(item.getColorEstructura()))
                     .cantidadSolicitada(BigDecimal.valueOf(item.getCantidad()).setScale(3))
                     .cantidadProducida(BigDecimal.ZERO.setScale(3)).cantidadReservada(BigDecimal.ZERO.setScale(3))
                     .cantidadEntregada(BigDecimal.ZERO.setScale(3)).precioUnitario(item.getPrecioUnitario())
@@ -179,7 +181,7 @@ public class PedidoVentaService {
     private PedidoVentaResponseDTO mapear(PedidoVentaModel pedido) {
         var produccion=ordenProduccionService.resumenPedido(pedido.getId());
         var detalles = pedido.getDetalles().stream().map(d -> PedidoVentaResponseDTO.Detalle.builder()
-                .id(d.getId()).productoId(d.getProducto().getId()).sku(d.getSkuSnapshot()).nombre(d.getNombreSnapshot())
+                .id(d.getId()).productoId(d.getProducto().getId()).sku(d.getSkuSnapshot()).nombre(d.getNombreSnapshot()).colorEstructura(d.getColorEstructura())
                 .cantidadSolicitada(d.getCantidadSolicitada()).cantidadProducida(d.getCantidadProducida())
                 .cantidadReservada(d.getCantidadReservada()).cantidadEntregada(d.getCantidadEntregada())
                 .pendienteProduccion(d.getCantidadSolicitada().subtract(d.getCantidadReservada()).subtract(d.getCantidadEntregada()).max(BigDecimal.ZERO))

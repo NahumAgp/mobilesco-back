@@ -47,5 +47,7 @@ public class CotizacionRequestDTO {
         @DecimalMin("0.01")
         @DecimalMax("95.00")
         private BigDecimal utilidadPorcentaje;
+        @jakarta.validation.constraints.Size(max = 60)
+        private String colorEstructura;
     }
 }

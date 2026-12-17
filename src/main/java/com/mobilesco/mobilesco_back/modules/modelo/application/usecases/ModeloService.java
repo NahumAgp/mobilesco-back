@@ -302,7 +302,7 @@ public class ModeloService {
 
     @Transactional(readOnly = true)
     public List<ModeloResponseDTO> obtenerTodos() {
-        return mapToResponseDTOList(modeloRepository.findAll());
+        return mapToResponseDTOList(modeloRepository.findByEliminadoFalse());
     }
 
     @Transactional(readOnly = true)
@@ -313,7 +313,7 @@ public class ModeloService {
     @Transactional(readOnly = true)
     public byte[] generarReporteExcel(Boolean activo, String busqueda, String familia, Long familiaId, Long lineaId, String sortBy, String direction) {
         List<ModeloResponseDTO> modelos = mapToResponseDTOList(
-                modeloRepository.findAll(construirSortModelos(sortBy, direction)));
+                modeloRepository.findByEliminadoFalse(construirSortModelos(sortBy, direction)));
 
         String familiaNormalizada = familia == null ? "" : familia.trim().toLowerCase(Locale.ROOT);
         List<ModeloResponseDTO> filtrados = modelos.stream()
@@ -414,7 +414,7 @@ public class ModeloService {
         if (!familiaRepository.existsById(familiaId)) {
             throw new NotFoundException("Familia no encontrada con ID: " + familiaId);
         }
-        return mapToResponseDTOList(modeloRepository.findByFamiliaId(familiaId));
+        return mapToResponseDTOList(modeloRepository.findByFamiliaIdAndEliminadoFalse(familiaId));
     }
 
     @Transactional(readOnly = true)
@@ -518,6 +518,7 @@ public class ModeloService {
                 .orElseThrow(() -> new NotFoundException("Modelo no encontrado con ID: " + id));
 
         existente.setActivo(true);
+        existente.setEliminado(false);
         return mapToResponseDTO(modeloRepository.save(existente));
     }
 
@@ -906,24 +907,6 @@ public class ModeloService {
             return String.format(Locale.ROOT, "%.2f x %.2f x %.2f", medidas.getAncho(), medidas.getAlto(), medidas.getFondo());
         }
         return null;
-    }
-
-    @Transactional
-    public void eliminar(Long id) {
-        if (!modeloRepository.existsById(id)) {
-            throw new NotFoundException("Modelo no encontrado con ID: " + id);
-        }
-
-        if (productoRepository.existsByModeloId(id)) {
-            throw new BadRequestException("No se puede eliminar el modelo porque tiene productos asociados");
-        }
-
-        nivelRepository.findByModeloIdOrderByCodigoAsc(id).forEach(nivel -> {
-            nivelInsumoRepository.deleteByNivelId(nivel.getId());
-            nivelOperacionRepository.deleteByNivelId(nivel.getId());
-        });
-        nivelRepository.deleteByModeloId(id);
-        modeloRepository.deleteById(id);
     }
 
     private ModeloCategoriaDTO mapCategoria(NivelModel nivel) {

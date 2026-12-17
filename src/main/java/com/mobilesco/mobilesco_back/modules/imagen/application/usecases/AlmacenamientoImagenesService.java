@@ -189,6 +189,21 @@ public class AlmacenamientoImagenesService {
         return "/uploads/modelos/" + modeloId + "/" + destinoJpg.getFileName().toString();
     }
 
+    /** Foto de un color (tela, chapa, textura): se guarda reducida porque solo se muestra en muestras chicas. */
+    public String guardarImagenColor(Long colorId, MultipartFile archivo) throws IOException {
+        BufferedImage img = leerImagenValidada(archivo);
+        Path carpeta = Paths.get(uploadsDir, "colores", colorId.toString());
+        Files.createDirectories(carpeta);
+        String nombre = UUID.randomUUID() + ".jpg";
+        Path destino = carpeta.resolve(nombre);
+        if (img.getWidth() > 800 || img.getHeight() > 800) {
+            Thumbnails.of(img).size(800, 800).outputFormat("jpg").toFile(destino.toFile());
+        } else {
+            Thumbnails.of(img).scale(1.0).outputFormat("jpg").toFile(destino.toFile());
+        }
+        return "/uploads/colores/" + colorId + "/" + nombre;
+    }
+
     public String guardarLogoEmpresa(String variante, MultipartFile archivo) throws IOException {
         if (!Set.of("sistema", "documentos", "catalogo").contains(variante)) {
             throw new IllegalArgumentException("Variante de logo no válida.");

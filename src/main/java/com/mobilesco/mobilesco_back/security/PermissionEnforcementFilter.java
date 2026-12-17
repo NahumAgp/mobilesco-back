@@ -64,7 +64,7 @@ public class PermissionEnforcementFilter extends OncePerRequestFilter {
             new Rule("/api/v1/cotizaciones", "VIEW_QUOTES", "ACTION_QUOTES_CREATE", "ACTION_QUOTES_EDIT", "ACTION_QUOTES_EDIT"),
             new Rule("/api/v1/cuentas-por-cobrar", "VIEW_ACCOUNTS_RECEIVABLE", "ACTION_ACCOUNTS_RECEIVABLE_EDIT", "ACTION_ACCOUNTS_RECEIVABLE_EDIT", null),
             new Rule("/api/v1/pedidos-venta", "VIEW_SALES_ORDERS", "ACTION_SALES_ORDERS_CREATE", "ACTION_SALES_ORDERS_EDIT", null),
-            new Rule("/api/v1/inventario-productos-terminados", "VIEW_FINISHED_GOODS", null, null, null),
+            new Rule("/api/v1/inventario-productos-terminados", "VIEW_FINISHED_GOODS", "ACTION_FINISHED_GOODS_ADJUST", null, null),
             new Rule("/api/v1/tablero", "VIEW_DASHBOARD", null, null, null)
     );
 
@@ -127,6 +127,8 @@ public class PermissionEnforcementFilter extends OncePerRequestFilter {
         if (path.endsWith("/ajustar-stock")) return "ACTION_STOCK_ADJUSTMENTS";
         if (path.endsWith("/costo-cotizacion") || path.endsWith("/costos")) return "ACTION_INSUMOS_COSTS";
         if (path.matches(".*/empleados/[^/]+/foto$")) return "ACTION_EMPLOYEES_PHOTO";
+        // Poner o quitar la foto de un color es editarlo, aunque llegue por POST o DELETE.
+        if (path.matches("/api/v1/colores/[^/]+/(materiales/[^/]+/)?imagen")) return "ACTION_COLORS_EDIT";
         if (path.endsWith("/reporte/excel")) return exportPermission(rule.view());
         if ((path.endsWith("/activar") || path.endsWith("/desactivar") || path.endsWith("/estado"))) {
             String statusPermission = statusPermission(rule.view());

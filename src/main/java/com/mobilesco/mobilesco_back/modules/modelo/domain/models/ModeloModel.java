@@ -50,6 +50,10 @@ public class ModeloModel {
     @Column(name = "activo")
     private Boolean activo = true;
 
+    /** Quitado de la lista: tiene ventas u otros movimientos, por eso se conserva en lugar de borrarse. */
+    @Column(name = "eliminado", nullable = false)
+    private Boolean eliminado = false;
+
     @Column(name = "costo_inicial_pendiente", nullable = false)
     private Boolean costoInicialPendiente = false;
     
@@ -105,6 +109,9 @@ public class ModeloModel {
         updatedAt = LocalDateTime.now();
         if (activo == null) {
             activo = true;
+        }
+        if (eliminado == null) {
+            eliminado = false;
         }
     }
     

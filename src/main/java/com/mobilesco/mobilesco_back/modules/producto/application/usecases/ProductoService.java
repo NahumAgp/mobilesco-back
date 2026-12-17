@@ -125,6 +125,8 @@ public class ProductoService {
         MaterialModel material = materialRepository.findById(dto.getMaterialId())
                 .orElseThrow(() -> new ResourceNotFoundException("Material no encontrado"));
 
+        MaterialModel colorMaterial = buscarMaterialDelColor(dto.getColorMaterialId());
+
         List<ProductoComplementoModel> complementos = construirComplementos(dto.getComplementos());
 
         String skuGenerado = generarSkuProducto(modelo, nivel, material, color) + sufijoComplementos(complementos);
@@ -146,6 +148,7 @@ public class ProductoService {
                 .modelo(modelo)
                 .nivel(nivel)
                 .material(material)
+                .colorMaterial(colorMaterial)
                 .color(color)
                 .activo(dto.getActivo() == null || Boolean.TRUE.equals(dto.getActivo()))
                 .build();
@@ -260,8 +263,15 @@ public class ProductoService {
 
         producto.setModelo(modelo);
         producto.setNivel(nivel);
+        boolean cambiaColor = !Objects.equals(id(producto.getColor()), id(color));
         producto.setColor(color);
         producto.setMaterial(material);
+        if (dto.getColorMaterialId() != null) {
+            producto.setColorMaterial(buscarMaterialDelColor(dto.getColorMaterialId()));
+        } else if (cambiaColor) {
+            // Otro color: la versión anterior ya no aplica.
+            producto.setColorMaterial(null);
+        }
         if (cambianComplementos) {
             // Se quitan antes de agregar: hay un único por producto y tipo.
             producto.getComplementos().clear();
@@ -588,6 +598,9 @@ public class ProductoService {
         response.setColorNombre(producto.getColor() != null ? producto.getColor().getNombre() : null);
         response.setColorCodigo(producto.getColor() != null ? producto.getColor().getCodigo() : null);
         response.setColorHex(producto.getColor() != null ? producto.getColor().getHex() : null);
+        response.setColorImagen(producto.imagenDelColor());
+        response.setColorMaterialId(producto.getColorMaterial() != null ? producto.getColorMaterial().getId() : null);
+        response.setColorMaterialNombre(producto.getColorMaterial() != null ? producto.getColorMaterial().getNombre() : null);
         response.setMaterialId(producto.getMaterial() != null ? producto.getMaterial().getId() : null);
         response.setMaterialNombre(producto.getMaterial() != null ? producto.getMaterial().getNombre() : null);
         response.setComplementos(ordenarComplementos(producto.getComplementos()).stream()
@@ -601,6 +614,7 @@ public class ProductoService {
                         .colorCodigo(item.getColor().getCodigo())
                         .colorNombre(item.getColor().getNombre())
                         .colorHex(item.getColor().getHex())
+                        .colorImagen(item.getColor().getUrlImagen())
                         .build())
                 .toList());
         response.setActivo(producto.getActivo());
@@ -775,6 +789,7 @@ public class ProductoService {
                         .id(id)
                         .nombre(color.getNombre())
                         .hex(color.getHex())
+                        .urlImagen(color.getUrlImagen())
                         .build());
                 conteoColores.merge(id, 1L, Long::sum);
             });
@@ -869,6 +884,7 @@ public class ProductoService {
                         .codigo(color.getCodigo())
                         .nombre(color.getNombre())
                         .hex(color.getHex())
+                        .urlImagen(color.getUrlImagen())
                         .build());
             }
 
@@ -901,6 +917,7 @@ public class ProductoService {
                     .colorId(color != null ? color.getId() : null)
                     .colorNombre(color != null ? color.getNombre() : null)
                     .colorHex(color != null ? color.getHex() : null)
+                    .colorImagen(producto.imagenDelColor())
                     .materialId(material != null ? material.getId() : null)
                     .materialNombre(material != null ? material.getNombre() : null)
                     .ancho(producto.getAncho())
@@ -1213,4 +1230,11 @@ public class ProductoService {
         }
         return value.trim().replaceAll("\\s+", " ");
     }
+
+    private MaterialModel buscarMaterialDelColor(Long materialId) {
+        if (materialId == null) return null;
+        return materialRepository.findById(materialId)
+                .orElseThrow(() -> new ResourceNotFoundException("Material del color no encontrado"));
+    }
+
 }

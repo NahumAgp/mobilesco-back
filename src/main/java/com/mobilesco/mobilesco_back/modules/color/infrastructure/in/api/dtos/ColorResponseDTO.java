@@ -8,6 +8,8 @@
 package com.mobilesco.mobilesco_back.modules.color.infrastructure.in.api.dtos;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 public class ColorResponseDTO {
 
@@ -16,6 +18,8 @@ public class ColorResponseDTO {
     private String nombre;
     private String descripcion;
     private String hex;
+    private String urlImagen;
+    private List<ImagenMaterialDTO> imagenesPorMaterial = new ArrayList<>();
     private Boolean activo;
     private LocalDateTime createdAt;
 
@@ -58,6 +62,26 @@ public class ColorResponseDTO {
 
     public void setHex(String hex) {
         this.hex = hex;
+    }
+
+    public String getUrlImagen() {
+        return urlImagen;
+    }
+
+    public void setUrlImagen(String urlImagen) {
+        this.urlImagen = urlImagen;
+    }
+
+    public List<ImagenMaterialDTO> getImagenesPorMaterial() {
+        return imagenesPorMaterial;
+    }
+
+    public void setImagenesPorMaterial(List<ImagenMaterialDTO> imagenesPorMaterial) {
+        this.imagenesPorMaterial = imagenesPorMaterial;
+    }
+
+    /** Foto del color en un material: BLANCO en formaica, en panelart... */
+    public record ImagenMaterialDTO(Long materialId, String materialNombre, String urlImagen) {
     }
 
     public Boolean getActivo() {
